@@ -33,7 +33,7 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/g1-acq.conf, tag=G1 
 
 ## lingoDuo
 
-配置：[lingoDuo.conf](./lingoDuo.conf)。功能、解密域名及可选参数见 [插件说明](../Scripts/lingoDuo/README.md)。
+配置：[lingoDuo.conf](./lingoDuo.conf)。功能及解密域名见 [插件说明](../Scripts/lingoDuo/README.md)。
 
 ```text
 https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/lingoDuo.conf
@@ -41,7 +41,7 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/lingoDuo.conf
 
 将地址添加到远程重写资源，启用重写及 HTTPS 解密，并安装、信任证书。更新后重新连接并重启 Duolingo。每个插件独立订阅，可与 G1 ACQ 分别启停。
 
-默认仅改写会员字段。可选功能通过脚本 URL 的 `#` 参数设置；自定义时复制为本地规则，并停用对应远程规则，避免更新覆盖。
+本订阅采用上游基础版脚本，处理会员字段。
 
 ## Emby
 

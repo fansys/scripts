@@ -37,7 +37,11 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/lingoDuo.plugin
 
 使用 Loon 3.5.1（983）或更新版本，在插件管理中添加地址并启用脚本与 MitM，安装、信任证书。更新后重新连接并重启 Duolingo。每个插件独立订阅，可与 G1 ACQ 分别启停。
 
-默认仅改写会员字段；经验倍数、关卡解锁、挑战时长及直接通关在插件参数界面单独开启。
+此订阅使用上游基础版脚本。增强版作为独立插件导入，可在参数界面配置经验倍数、关卡解锁、挑战时长和部分关卡直接通关。
+
+[lingoDuo-enhanced.plugin](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/lingoDuo-enhanced.plugin)
+
+基础版和增强版命中同一会员接口，启用其中一个即可。
 
 ## Emby
 
