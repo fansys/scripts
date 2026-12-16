@@ -1,6 +1,6 @@
 # G1 ACQ
 
-Google One（iOS）原始 SKU 采集与商品编号改写工具，支持 Quantumult X、Loon 和 Shadowrocket，并提供本机 HTML 报告、最近 10 次响应诊断及 JSON 导出。
+Google One（iOS）原始 SKU 采集与商品编号改写工具，支持 Quantumult X、Loon、Shadowrocket 和 Surge，并提供本机 HTML 报告、最近 10 次响应诊断及 JSON 导出。
 
 来源：[crhywun/g1-acq](https://github.com/crhywun/g1-acq)，引入版本：[v7.12.0](https://github.com/crhywun/g1-acq/tree/v7.12.0)。保留上游的采集与商品映射逻辑，新增 Quantumult X 存储接口和本地报告响应格式适配；Loon、Shadowrocket 使用原生 `$persistentStore` 和请求阶段本地响应。本地存储键沿用上游，已有同应用记录可继续读取；三个应用的存储相互独立。
 
@@ -20,6 +20,7 @@ Google One（iOS）原始 SKU 采集与商品编号改写工具，支持 Quantum
 | Quantumult X | [g1-acq.conf](https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/g1-acq.conf) | [远程重写资源](../../QuantumultX/README.md) |
 | Loon | [g1-acq.plugin](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/g1-acq.plugin) | [插件](../../Loon/README.md)，需 3.5.1（983）或更新版本 |
 | Shadowrocket | [g1-acq.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/g1-acq.sgmodule) | [模块](../../Shadowrocket/README.md) |
+| Surge | [g1-acq.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/g1-acq.sgmodule) | [模块](../../Surge/README.md) |
 
 ## 行为与映射
 
@@ -47,7 +48,7 @@ Google One（iOS）原始 SKU 采集与商品编号改写工具，支持 Quantum
 
 报告地址由当前应用在本机拦截生成，需保持对应平台运行。`?clear=1` 会手动清空本工具的 `g1.sku.scan.v1` 和 `g1.pro.annual.test.v1` 两个存储键，映射配置继续保留。
 
-Shadowrocket 和 Loon 的订阅包含 UDP 443 拒绝规则，作用于全部 UDP 443 流量。Quantumult X 的 UDP 设置需合并到主配置，步骤见 [Quantumult X 安装说明](../../QuantumultX/README.md#g1-acq)。更新配置后重新连接，再打开 Google One 方案页。
+Shadowrocket、Surge 和 Loon 的订阅包含 UDP 443 拒绝规则，作用于全部 UDP 443 流量。Quantumult X 的 UDP 设置需合并到主配置，步骤见 [Quantumult X 安装说明](../../QuantumultX/README.md#g1-acq)。更新配置后重新连接，再打开 Google One 方案页。
 
 报告显示 Google 页面或 404 时，检查插件开关、证书信任、解密域名及 VPN 连接；计数没有增长时检查缓存、QUIC 及日志中的 `saved=no`。重复 SKU 只增加次数，不会增加清单条数。
 

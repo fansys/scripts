@@ -1,0 +1,21 @@
+# 红果短剧去广告：Mihomo / FlClash 规则集（更新于 2026-12-16 10:40）
+# 来源：https://github.com/k6nfmm7dbr-commits/hongguo-lite/blob/main/surge/hongguo-lite-plus.sgmodule
+# Copyright (c) 2026 k6nfmm7dbr-commits
+# SPDX-License-Identifier: MIT；许可证：Scripts/hongguo/LICENSE
+# 仅含 15 条域名拦截规则，用法：behavior: classical，策略 REJECT。广告接口返回空 JSON 需要 MITM 脚本，Mihomo 不支持。
+payload:
+  - 'DOMAIN-KEYWORD,pangolin'
+  - 'DOMAIN-SUFFIX,pglstatp-toutiao.com'
+  - 'DOMAIN-SUFFIX,pglstatp-toutiao-b.com'
+  - 'DOMAIN-KEYWORD,-ad-sign.byteimg.com'
+  - 'DOMAIN,zlink.ugsdk.cn'
+  - 'DOMAIN-REGEX,^ads[0-9]+-normal\.zijieapi\.com$'
+  - 'DOMAIN-REGEX,^ads[0-9]+-normal-lq\.zijieapi\.com$'
+  - 'DOMAIN,mon.toutiaocloud.net'
+  - 'DOMAIN,mon.toutiaocloud.com'
+  - 'DOMAIN,i.snssdk.com'
+  - 'DOMAIN,i-lq.snssdk.com'
+  - 'DOMAIN,is.snssdk.com'
+  - 'DOMAIN,is-lq.snssdk.com'
+  - 'DOMAIN-KEYWORD,applog.fqnovel.com'
+  - 'DOMAIN-KEYWORD,-misc.fqnovel.com'

@@ -1,4 +1,4 @@
-// Last updated: 2026-11-29 08:11
+// Last updated: 2026-12-16 10:40
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -12,6 +12,7 @@ const cdn = "https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/lingoDuo/";
 const basics = [
   "QuantumultX/lingoDuo.conf",
   "Shadowrocket/lingoDuo.sgmodule",
+  "Surge/lingoDuo.sgmodule",
   "Loon/lingoDuo.plugin"
 ];
 const enhanced = "Loon/lingoDuo-enhanced.plugin";

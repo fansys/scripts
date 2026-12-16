@@ -1,4 +1,4 @@
-// Last updated: 2026-11-26 23:12
+// Last updated: 2026-12-16 10:40
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -59,7 +59,7 @@ function report(platform, state, query = "?format=json", storage = "ok") {
   return result.response;
 }
 
-for (const platform of ["QuantumultX", "Loon", "Shadowrocket"]) {
+for (const platform of ["QuantumultX", "Loon", "Shadowrocket", "Surge"]) {
   test(`${platform}: collect originals, rewrite all tiers, then export saved state`, () => {
     const state = {};
     const body = JSON.stringify(["g1.ios.2tb.monthly", "g1.ios.20tb.m.v2", "g1.ios.30tb.ai.pro.m"]);
@@ -204,7 +204,8 @@ for (const platform of ["QuantumultX", "Loon", "Shadowrocket"]) {
 const configs = [
   ["QuantumultX", "g1-acq.conf", line => line.split(" url ")[0]],
   ["Loon", "g1-acq.plugin", line => line.match(/~= \/(.+?)\/ (?:&&|then)/)[1]],
-  ["Shadowrocket", "g1-acq.sgmodule", line => line.match(/pattern=([^,]+)/)[1]]
+  ["Shadowrocket", "g1-acq.sgmodule", line => line.match(/pattern=([^,]+)/)[1]],
+  ["Surge", "g1-acq.sgmodule", line => line.match(/pattern=([^,]+)/)[1]]
 ];
 for (const [platform, filename, pattern] of configs) {
   test(`${platform}: plugin subscription routes and local script URLs`, () => {
@@ -221,7 +222,8 @@ for (const [platform, filename, pattern] of configs) {
     const reportBodyOption = {
       QuantumultX: / url script-analyze-echo-response /,
       Loon: /requires_body=true/,
-      Shadowrocket: /requires-body=1,max-size=0/
+      Shadowrocket: /requires-body=1,max-size=0/,
+      Surge: /requires-body=1,max-size=0/
     }[platform];
     assert.match(reportRule, reportBodyOption);
     if (platform === "Loon") {

@@ -1,6 +1,6 @@
 # Rewrite_lhie1
 
-来自 NobyDa/Script 的 lhie1 历史重写规则合集，支持 Quantumult X、Loon 和 Shadowrocket。规则快照的上游更新日期为 **2021-08-26**。
+来自 NobyDa/Script 的 lhie1 历史重写规则合集，支持 Quantumult X、Loon、Shadowrocket 和 Surge。规则快照的上游更新日期为 **2021-08-26**。
 
 ## 原始地址
 
@@ -20,7 +20,7 @@
 | `reject-dict` | 3 | 返回空 JSON 对象 |
 | 合计 | 451 | 保留上游规则及其顺序 |
 
-这是一个独立规则集。三份订阅分别保存平台原生的重定向和拒绝规则，10 条请求头规则引用本目录的公共脚本。Quantumult X 使用 `script-request-header`；Loon / Shadowrocket 在请求阶段修改 URL 和 Header。上游相同正则的重复规则保留原顺序，请求头脚本使用首条匹配规则。
+这是一个独立规则集。四份订阅分别保存平台原生的重定向和拒绝规则，10 条请求头规则引用本目录的公共脚本。Quantumult X 使用 `script-request-header`；Loon / Shadowrocket / Surge 在请求阶段修改 URL 和 Header。上游相同正则的重复规则保留原顺序，请求头脚本使用首条匹配规则。
 
 上游正则、重定向目标及 MITM 域名列表沿用快照，没有根据当前网站重新整理。部分规则将请求转向其他域名；完整目标可在原始快照中查看。此文件包含较早的接口与第三方域名，离线转换验证不代表这些接口或目标目前仍可用。
 
@@ -43,6 +43,7 @@
 | Quantumult X | [Rewrite_lhie1.conf](https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/Rewrite_lhie1.conf) | 远程重写资源 |
 | Loon | [Rewrite_lhie1.plugin](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/Rewrite_lhie1.plugin) | 插件管理；需 3.5.1（983）或更新版本 |
 | Shadowrocket | [Rewrite_lhie1.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/Rewrite_lhie1.sgmodule) | 模块管理 |
+| Surge | [Rewrite_lhie1.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/Rewrite_lhie1.sgmodule) | 模块 |
 
 ## 使用
 

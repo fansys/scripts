@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Last updated: 2026-11-26 23:12
+// Last updated: 2026-12-16 10:40
 "use strict";
 
 const fs = require("node:fs");
@@ -9,7 +9,9 @@ const { setTimeout: sleep } = require("node:timers/promises");
 const ROOT = path.resolve(__dirname, "../..");
 const CDN = "https://cdn.jsdelivr.net/gh/fansys/scripts@main/";
 const PURGE = "https://purge.jsdelivr.net";
-const PLATFORMS = { QuantumultX: ".conf", Loon: ".plugin", Shadowrocket: ".sgmodule" };
+const PLATFORMS = {
+  QuantumultX: [".conf"], Loon: [".plugin"], Shadowrocket: [".sgmodule"], Surge: [".sgmodule"], Clash: [".yaml", ".js"]
+};
 const HELP = `批量清理本仓库的 jsDelivr 缓存（Node.js 18+）
 
 用法：node Scripts/jsdelivr-purge/purge.cjs [选项] [仓库相对路径...]
@@ -56,9 +58,10 @@ function collectTargets(root = ROOT) {
     }
     targets.get(relative).plugins.add(plugin);
   }
-  for (const [platform, extension] of Object.entries(PLATFORMS)) {
+  for (const [platform, extensions] of Object.entries(PLATFORMS)) {
     for (const entry of fs.readdirSync(path.join(root, platform), { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith(extension)) continue;
+      const extension = extensions.find(ext => entry.name.endsWith(ext));
+      if (!entry.isFile() || !extension) continue;
       const relative = `${platform}/${entry.name}`;
       const plugin = entry.name.slice(0, -extension.length);
       add(relative, plugin);

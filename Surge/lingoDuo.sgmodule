@@ -1,0 +1,10 @@
+#!name=Duolingo Max 解锁
+#!desc=解锁 Duolingo Max 会员（更新于 2026-12-16 10:40）
+#!author=Takagivegeta
+#!icon=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/lingoDuo/icon.png
+
+[MITM]
+hostname = %APPEND% ios-api-*.duolingo.com, ios-api-*.duolingo.cn, api*.duolingo.com, api*.duolingo.cn
+
+[Script]
+duolingo_max = type=http-response,pattern=^https?:\/\/(ios-api-[a-z0-9-]+|api\d+)\.duolingo\.c(n|om)\/2023-05-23\/(batch|users\/[^\/?#]+)(?:[?#]|$),script-path=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/lingoDuo/lingoDuo-xaM.js,requires-body=1,max-size=31457280,timeout=120

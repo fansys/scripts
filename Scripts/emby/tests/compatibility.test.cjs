@@ -1,4 +1,4 @@
-// Last updated: 2026-11-26 23:12
+// Last updated: 2026-12-16 10:40
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -46,7 +46,8 @@ function run(platform, url, method = "POST") {
 const fixtures = [
   ["QuantumultX", "emby.conf", line => line.split(" url ")[0]],
   ["Loon", "emby.plugin", line => line.match(/~= \/(.+)\/ then script/)[1]],
-  ["Shadowrocket", "emby.sgmodule", line => line.match(/pattern=([^,]+)/)[1]]
+  ["Shadowrocket", "emby.sgmodule", line => line.match(/pattern=([^,]+)/)[1]],
+  ["Surge", "emby.sgmodule", line => line.match(/pattern=([^,]+)/)[1]]
 ];
 for (const [platform, filename, pattern] of fixtures) {
   for (const [route, expected] of Object.entries(payloads)) {

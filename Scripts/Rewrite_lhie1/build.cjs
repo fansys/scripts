@@ -1,11 +1,12 @@
-// Last updated: 2026-11-26 23:12
+// Last updated: 2026-12-16 10:40
 "use strict";
 // Author: lhie1, NobyDa. SPDX-License-Identifier: GPL-3.0-only
 // Local conversion added 2026-11-23.
-// Convert the preserved Quantumult X source into three independent subscriptions.
+// Convert the preserved Quantumult X source into four independent subscriptions.
 const fs = require("node:fs");
 const path = require("node:path");
 const UPDATED_AT = "2026-11-26 23:12";
+const SURGE_UPDATED_AT = "2026-12-16 10:40";
 const ROOT = path.resolve(__dirname, "../..");
 const SOURCE = "https://github.com/NobyDa/Script/blob/master/QuantumultX/Rewrite_lhie1.conf";
 const SCRIPT = "https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/Rewrite_lhie1/request-header.js";
@@ -90,6 +91,9 @@ function render(source, template) {
     "QuantumultX/Rewrite_lhie1.conf": qx.join("\n") + "\n",
     "Loon/Rewrite_lhie1.plugin": loon.join("\n") + "\n",
     "Shadowrocket/Rewrite_lhie1.sgmodule": rocket.join("\n") + "\n",
+    // Surge shares the module syntax; it has no #!system header.
+    "Surge/Rewrite_lhie1.sgmodule": rocket.filter(line => line !== "#!system=ios")
+      .map(line => line.replace(UPDATED_AT, SURGE_UPDATED_AT)).join("\n") + "\n",
     "Scripts/Rewrite_lhie1/request-header.js": template.replace("__UPDATED_AT__", UPDATED_AT)
       .replace("__HEADER_RULES__", JSON.stringify(headers, null, 2))
   };
@@ -99,6 +103,6 @@ if (require.main === module) {
   const outputs = render(fs.readFileSync(path.join(__dirname, "upstream.conf"), "utf8"),
     fs.readFileSync(path.join(__dirname, "request-header.js.in"), "utf8"));
   for (const [name, content] of Object.entries(outputs)) fs.writeFileSync(path.join(ROOT, name), content);
-  console.log("Generated 3 subscriptions and the shared request-header script.");
+  console.log("Generated 4 subscriptions and the shared request-header script.");
 }
 module.exports = { parse, literal, render };

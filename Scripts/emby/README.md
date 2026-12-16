@@ -1,6 +1,6 @@
 # Emby
 
-基于 qiangxinglin 的 Emby 脚本，针对 `mb3admin.com` 的五个注册相关接口生成本地 JSON 响应，支持 Quantumult X、Loon 和 Shadowrocket。
+基于 qiangxinglin 的 Emby 脚本，针对 `mb3admin.com` 的五个注册相关接口生成本地 JSON 响应，支持 Quantumult X、Loon、Shadowrocket 和 Surge。
 
 ## 原始地址
 
@@ -25,6 +25,7 @@
 | Quantumult X | [emby.conf](https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/emby.conf) | 远程重写资源 |
 | Loon | [emby.plugin](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/emby.plugin) | 插件管理；需 3.5.1（983）或更新版本 |
 | Shadowrocket | [emby.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/emby.sgmodule) | 模块管理 |
+| Surge | [emby.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/emby.sgmodule) | 模块 |
 
 ## 安装与范围
 
@@ -42,7 +43,7 @@
 | `registration/getStatus` | `planType=Cracked`，订阅列表为空 |
 | `supporter/retrievekey` | `Success=false`，保留上游的未找到支持者响应 |
 
-Quantumult X 使用 `script-echo-response`，Loon / Shadowrocket 在请求阶段返回本地响应，命中后无需等待原站响应。其他域名和路径原样放行。
+Quantumult X 使用 `script-echo-response`，Loon / Shadowrocket / Surge 在请求阶段返回本地响应，命中后无需等待原站响应。其他域名和路径原样放行。
 
 这是客户端请求的本地模拟响应，不会购买或创建真实 Emby Premiere 授权，也不代表服务端权益已经开通。客户端是否接受响应需实机核对。
 

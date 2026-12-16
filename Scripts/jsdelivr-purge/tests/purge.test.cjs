@@ -1,4 +1,4 @@
-// Last updated: 2026-11-26 23:12
+// Last updated: 2026-12-16 10:40
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -19,7 +19,7 @@ const response = data => new Response(JSON.stringify(data), { headers: { "conten
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "jsdelivr-purge-test-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const platform of ["QuantumultX", "Loon", "Shadowrocket"]) fs.mkdirSync(path.join(root, platform));
+  for (const platform of ["QuantumultX", "Loon", "Shadowrocket", "Surge", "Clash"]) fs.mkdirSync(path.join(root, platform));
   fs.mkdirSync(path.join(root, "Scripts", "sample"), { recursive: true });
   fs.writeFileSync(path.join(root, "Scripts", "sample", "a b.js"), "// fixture");
   fs.writeFileSync(path.join(root, "Loon", "sample.plugin"), `${CDN}Scripts/sample/a%20b.js#xp_boost=true\nhttps://example.com/external.js\n`);

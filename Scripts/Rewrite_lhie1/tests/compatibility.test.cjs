@@ -1,4 +1,4 @@
-// Last updated: 2026-11-26 23:12
+// Last updated: 2026-12-16 10:40
 "use strict";
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -20,7 +20,8 @@ const originals = rules.filter(rule => rule.action === "request-header");
 const staticRules = rules.filter(rule => rule.action !== "request-header");
 const hostname = source.split("\n").find(line => line.startsWith("hostname = ")).slice("hostname = ".length);
 const fixtures = [
-  ["QuantumultX", "Rewrite_lhie1.conf"], ["Loon", "Rewrite_lhie1.plugin"], ["Shadowrocket", "Rewrite_lhie1.sgmodule"]
+  ["QuantumultX", "Rewrite_lhie1.conf"], ["Loon", "Rewrite_lhie1.plugin"], ["Shadowrocket", "Rewrite_lhie1.sgmodule"],
+  ["Surge", "Rewrite_lhie1.sgmodule"]
 ];
 const urls = [
   "https://union.click.jd.com/jda?original=1", "http://union.click.jd.com/sem.php?original=1",
