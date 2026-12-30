@@ -38,7 +38,7 @@ node Scripts/jsdelivr-purge/purge.cjs --concurrency 1
 
 ## 清理范围与结果
 
-- 读取 `QuantumultX/*.conf`、`Loon/*.plugin`、`Shadowrocket/*.sgmodule`、`Surge/*.sgmodule`、`Clash/*.yaml` 和 `Clash/*.js`，收集订阅及其引用的本仓库 jsDelivr URL。
+- 读取 `QuantumultX/*.conf`、`Loon/*.plugin`、`Shadowrocket/*.sgmodule` 和 `Surge/*.sgmodule`，收集订阅及其引用的本仓库 jsDelivr URL。
 - 目标与仓库订阅使用相同的 `fansys/scripts@main` 路径；脚本 URL 的参数片段不参与缓存路径。
 - 测试、构建文件及未被订阅引用的文件不在清理范围内。未知插件、无匹配路径或缺失引用文件会在发送请求前报错。
 - 清理使用 `purge.jsdelivr.net`；任务未完成时轮询状态，单项总超时为 30 秒。

@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, "../..");
 const CDN = "https://cdn.jsdelivr.net/gh/fansys/scripts@main/";
 const PURGE = "https://purge.jsdelivr.net";
 const PLATFORMS = {
-  QuantumultX: [".conf"], Loon: [".plugin"], Shadowrocket: [".sgmodule"], Surge: [".sgmodule"], Clash: [".yaml", ".js"]
+  QuantumultX: [".conf"], Loon: [".plugin"], Shadowrocket: [".sgmodule"], Surge: [".sgmodule"]
 };
 const HELP = `批量清理本仓库的 jsDelivr 缓存（Node.js 18+）
 

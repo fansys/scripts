@@ -198,35 +198,10 @@ test("upstream icon, license and cache-tool discovery are available", () => {
   assert.ok(fs.readFileSync(path.join(DIR, "LICENSE"), "utf8").includes("Copyright (c) 2026 k6nfmm7dbr-commits"));
   const { collectTargets, selectTargets, parseArgs } = require("../../jsdelivr-purge/purge.cjs");
   const selected = selectTargets(collectTargets(), parseArgs(["--plugin", "hongguo"]));
-  assert.equal(selected.length, 8);
+  assert.equal(selected.length, 6);
 });
 
 test("Surge module drops Shadowrocket-only metadata and keeps Surge sections", () => {
   assert.ok(!configs.Surge.includes("#!system="));
   for (const section of ["[Rule]", "[URL Rewrite]", "[Script]", "[MITM]"]) assert.ok(configs.Surge.includes(section), section);
-});
-
-test("Clash rule set mirrors the upstream domain rules and the FlClash override injects it once", () => {
-  const rules = fs.readFileSync(path.join(ROOT, "Clash/hongguo.yaml"), "utf8").split("\n")
-    .filter(line => line.startsWith("  - ")).map(line => line.slice(5, -1));
-  assert.equal(rules.length, upstreamRules.length + 1);
-  const expected = upstreamRules.map(line => line.replace(/,REJECT$/, ""));
-  assert.deepEqual(rules.filter(rule => !rule.includes("normal-lq")), expected);
-  const regexes = rules.filter(rule => rule.startsWith("DOMAIN-REGEX,")).map(rule => new RegExp(rule.slice("DOMAIN-REGEX,".length)));
-  assert.equal(regexes.length, 2);
-  for (const host of ["ads3-normal.zijieapi.com", "ads12-normal-lq.zijieapi.com"]) assert.ok(regexes.some(regex => regex.test(host)), host);
-  for (const host of ["ads-normal.zijieapi.com", "ads3-normal.zijieapi.com.evil.test", "api3-normal.zijieapi.com"]) {
-    assert.ok(!regexes.some(regex => regex.test(host)), host);
-  }
-  const source = fs.readFileSync(path.join(ROOT, "Clash/hongguo.js"), "utf8");
-  const apply = vm.runInNewContext(source + "\nmain;");
-  const main = config => JSON.parse(JSON.stringify(apply(config)));
-  const input = { rules: ["MATCH,DIRECT"], "rule-providers": { other: { type: "http" } } };
-  const once = main(input);
-  assert.deepEqual(input, { rules: ["MATCH,DIRECT"], "rule-providers": { other: { type: "http" } } });
-  assert.deepEqual(once.rules, ["RULE-SET,hongguo,REJECT", "MATCH,DIRECT"]);
-  assert.equal(once["rule-providers"].hongguo.url, "https://cdn.jsdelivr.net/gh/fansys/scripts@main/Clash/hongguo.yaml");
-  assert.ok(once["rule-providers"].other);
-  assert.deepEqual(main(once).rules, once.rules);
-  assert.deepEqual(main({}).rules, ["RULE-SET,hongguo,REJECT"]);
 });

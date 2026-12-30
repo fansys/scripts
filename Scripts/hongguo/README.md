@@ -1,6 +1,6 @@
 # hongguo
 
-红果短剧去广告插件，支持 Quantumult X、Loon、Shadowrocket 和 Surge，Clash（FlClash）支持其中的域名拦截。拦截穿山甲广告、广告素材签名域及埋点上报，对指定广告接口返回 HTTP 200 和空 JSON 对象。
+红果短剧去广告插件，支持 Quantumult X、Loon、Shadowrocket 和 Surge。拦截穿山甲广告、广告素材签名域及埋点上报，对指定广告接口返回 HTTP 200 和空 JSON 对象。
 
 ## 原始地址
 
@@ -27,7 +27,6 @@
 | Loon | [hongguo.plugin](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/hongguo.plugin) | [插件管理](../../Loon/README.md#hongguo)，需 3.5.1（983）或更新版本 |
 | Shadowrocket | [hongguo.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/hongguo.sgmodule) | [模块管理](../../Shadowrocket/README.md#hongguo) |
 | Surge | [hongguo.sgmodule](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/hongguo.sgmodule) | [模块](../../Surge/README.md) |
-| Clash（FlClash） | [hongguo.yaml](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Clash/hongguo.yaml)、[hongguo.js](https://cdn.jsdelivr.net/gh/fansys/scripts@main/Clash/hongguo.js) | [覆写脚本](../../Clash/README.md#hongguo)，仅域名规则 |
 
 ## 拦截范围
 
@@ -54,7 +53,6 @@
 | Loon | 保留 13 条原生域名规则；两组广告 API 数字域名正则转换为请求重写，2 条广告接口通过请求脚本返回本地响应 |
 | Shadowrocket | 保留 13 条原生域名规则；两组广告 API 数字域名正则转换为 URL Rewrite，2 条广告接口通过请求脚本返回本地响应；MITM 域名使用 `%APPEND%` 追加 |
 | Surge | 与 Shadowrocket 相同：13 条原生域名规则、2 条数字域名 URL Rewrite 和 2 条广告接口请求脚本 |
-| Clash（FlClash） | 15 条域名规则（含 2 条 `DOMAIN-REGEX`）以 `classical` 规则集提供，策略 REJECT；无 MITM，广告接口不返回空 JSON |
 
 `ads[0-9]+-normal\.zijieapi\.com` 和 `ads[0-9]+-normal-lq\.zijieapi\.com` 均保留数字限制。`normal-lq` 是在上游规则基础上补充的拒绝规则。MITM 中的 `ads*-normal.zijieapi.com` 和 `ads*-normal-lq.zijieapi.com` 仅用于选择解密主机，实际拒绝仍由正则判断。
 
