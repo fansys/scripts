@@ -11,6 +11,7 @@
 | [Emby](../Scripts/emby/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/emby.sgmodule` |
 | [Rewrite_lhie1](../Scripts/Rewrite_lhie1/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/Rewrite_lhie1.sgmodule` |
 | [hongguo](../Scripts/hongguo/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/hongguo.sgmodule` |
+| [阿里云盘](../Scripts/aliyunpan/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/aliyunpan.sgmodule` |
 
 ## 使用
 
@@ -24,4 +25,5 @@
 - G1 ACQ 包含 UDP 443 拒绝规则（`REJECT-NO-DROP`），作用于全部 UDP 443 流量。
 - hongguo 保留 13 条原生域名规则，ads 数字子域使用 URL Rewrite 拒绝（需 MITM），2 条广告接口通过请求脚本返回空 JSON。
 - lingoDuo 仅提供基础版。增强版脚本通过对象形式读取 `$argument`，Surge 传入的是字符串，因此不提供增强版。
+- 阿里云盘模块去掉 Shadowrocket 的 `#!system=ios`，配置请求和 token 响应引用同一公共脚本，MITM 主机通过 `%APPEND%` 追加。
 - 订阅按本仓库的 Shadowrocket 版本转换，尚未在 Surge 客户端实机验证。

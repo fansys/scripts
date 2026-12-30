@@ -66,3 +66,13 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/hongguo.sgmodule
 ```
 
 在模块管理中添加并启用，开启 HTTPS 解密并安装、信任证书。模块包含 13 条原生域名规则和 2 条广告 API 数字域名的 URL Rewrite；2 条广告接口引用公共脚本返回空 JSON。穿山甲子域、`*.snssdk.com` 和 `ads*-normal.zijieapi.com`、`ads*-normal-lq.zijieapi.com` 通过 `%APPEND%` 追加到 MITM。
+
+## 阿里云盘
+
+配置：[aliyunpan.sgmodule](./aliyunpan.sgmodule)。配置页、多账号 Cookie 和限制见 [插件说明](../Scripts/aliyunpan/README.md)。
+
+```text
+https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/aliyunpan.sgmodule
+```
+
+在模块管理中添加并启用，开启 HTTPS 解密并安装、信任证书。配置请求和 token 响应引用同一公共脚本；四个阿里云盘主机通过 `%APPEND%` 追加到 MITM。

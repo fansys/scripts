@@ -72,3 +72,13 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/hongguo.conf
 ```
 
 作为独立远程重写资源添加，启用重写及 HTTPS 解密并信任证书。15 条广告及上报域名规则转换为 URL 拒绝规则，2 条广告接口通过公共脚本返回空 JSON。该订阅适用于 HTTP(S) 流量，HTTPS 拦截依赖 MITM；解密范围包含广告及上报域名和 `*.snssdk.com`。
+
+## 阿里云盘
+
+配置：[aliyunpan.conf](./aliyunpan.conf)。配置页、多账号 Cookie 和限制见 [插件说明](../Scripts/aliyunpan/README.md)。
+
+```text
+https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/aliyunpan.conf
+```
+
+作为独立远程重写资源添加，启用重写及 HTTPS 解密并信任证书。配置页使用 `script-echo-response`，不会把表单发到阿里云盘；token 响应使用 `script-response-body`，不改写原始响应。

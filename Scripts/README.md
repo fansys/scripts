@@ -19,6 +19,7 @@
 | [Emby](./emby/README.md) | Emby 五个注册相关接口的本地 JSON 响应 | Quantumult X、Loon、Shadowrocket、Surge | [qiangxinglin/Emby 原始订阅](https://cdn.jsdelivr.net/gh/qiangxinglin/Emby@main/QuantumultX/emby.conf) |
 | [Rewrite_lhie1](./Rewrite_lhie1/README.md) | 451 条历史重写规则，保留上游快照并适配请求头改写 | Quantumult X、Loon、Shadowrocket、Surge | [NobyDa/Script/Rewrite_lhie1.conf](https://github.com/NobyDa/Script/blob/master/QuantumultX/Rewrite_lhie1.conf) |
 | [hongguo](./hongguo/README.md) | 红果短剧广告及上报拦截，广告接口返回空 JSON；Quantumult X 使用 HTTP(S) 重写 | Quantumult X、Loon、Shadowrocket、Surge | [hongguo-lite-plus.sgmodule](https://github.com/k6nfmm7dbr-commits/hongguo-lite/blob/main/surge/hongguo-lite-plus.sgmodule) |
+| [阿里云盘](./aliyunpan/README.md) | 提取本机登录 refresh_token，合并上传到自建 CookieCloud，支持多账号 | Quantumult X、Loon、Shadowrocket、Surge | 本仓库 |
 
 ## 本地工具
 

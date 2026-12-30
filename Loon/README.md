@@ -72,3 +72,13 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/hongguo.plugin
 ```
 
 使用 Loon 3.5.1（983）或更新版本，在插件管理中添加并启用重写、脚本及 MitM，安装并信任证书。插件包含 13 条原生域名规则和 2 条广告 API 数字域名的请求重写；2 条广告接口引用公共脚本返回空 JSON。解密范围包含穿山甲子域、`*.snssdk.com` 和 `ads*-normal.zijieapi.com`、`ads*-normal-lq.zijieapi.com`。
+
+## 阿里云盘
+
+配置：[aliyunpan.plugin](./aliyunpan.plugin)。配置页、多账号 Cookie 和限制见 [插件说明](../Scripts/aliyunpan/README.md)。
+
+```text
+https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/aliyunpan.plugin
+```
+
+使用 Loon 3.5.1（983）或更新版本，在插件管理中添加并启用重写、脚本及 MitM，安装并信任证书。CookieCloud 地址、UUID 和密码在插件参数里填写，保存在本机，更新订阅不会清掉；留空的项沿用已保存的值。配置页的 POST 单独声明 `requires_body=true`；条件使用 `==`，没有 Loon 不支持的 `!=`。
