@@ -1,5 +1,5 @@
 /*
- * Last updated: 2026-12-31 12:10
+ * Last updated: 2026-12-31 12:16
  * Capture Quark Drive web cookies and app sign-in parameters from the signed-in
  * device and merge them into the user's own CookieCloud.
  * Quantumult X, Loon, Shadowrocket and Surge.
@@ -10,6 +10,8 @@
   var ACCOUNT_KEY = "quark.cookiecloud.accounts";
   var STATUS_KEY = "quark.cookiecloud.status";
   var CSRF_KEY = "quark.cookiecloud.csrf";
+  var ALWAYS_KEY = "quark.cookiecloud.always";
+  var ALERT_KEY = "quark.cookiecloud.alerted";
   var LIMITS = { web: 20, app: 10 };
   var BODY_LIMIT = 1500000;
   var COOKIE_LIMIT = 8192;
@@ -447,6 +449,12 @@
     return normalized.config || null;
   }
 
+  // Loon 插件开关优先；其他平台用配置页保存的设置。
+  function alwaysUpload() {
+    var fromArgument = readArgument().always;
+    return fromArgument ? fromArgument === "true" : storageRead(ALWAYS_KEY) === "1";
+  }
+
   function cleanLabel(value, max) {
     var text = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim() : "";
     return text.length > max ? text.slice(0, max) : text;
@@ -847,8 +855,8 @@
   }
 
   // 昵称只用于区分账号，取不到时照常上传。
-  function fetchNickname(account, callback) {
-    if (account.type !== "web" || account.nickname) { callback(""); return; }
+  function fetchNickname(account, wanted, callback) {
+    if (!wanted || account.type !== "web" || account.nickname) { callback(""); return; }
     httpRequest({ method: "GET", url: NICKNAME_URL, headers: { Cookie: account.cookie }, timeout: NICKNAME_TIMEOUT }, function (error, status, text) {
       var nickname = "";
       try { nickname = cleanLabel(JSON.parse(text).data.nickname, 64); } catch (parseError) {}
@@ -965,6 +973,13 @@
       action + "\">" + (extra || "") + "<button type=\"submit\">" + button + "</button></form>";
   }
 
+  function modeSection(options) {
+    var label = "<p>上传方式：" + (options.always ? "每次抓到请求都上传" : "默认（同一登录最多每小时一次）");
+    if (options.fromArgument) return label + "，由 Loon 插件开关控制。</p>";
+    return label + "</p>" + hiddenForm(options.csrf, "mode", options.always ? "改回默认" : "改为每次都上传",
+      "<input type=\"hidden\" name=\"always\" value=\"" + (options.always ? "0" : "1") + "\">");
+  }
+
   function renderPage(options) {
     var config = options.config;
     var rows = orderedAccounts(options.accounts).map(function (account) {
@@ -989,6 +1004,7 @@
       "<label>密码" + (config ? "（已保存，留空则不修改）" : "") + "</label><input name=\"password\" type=\"password\" autocomplete=\"new-password\">" +
       "<p><button type=\"submit\">保存配置</button></p></form>" +
       hiddenForm(options.csrf, "sync", "立即上传") +
+      modeSection(options) +
       (rows ? "<table><tr><th>账号</th><th>类型</th><th>凭据</th><th>状态</th><th></th></tr>" + rows + "</table>" : "<p>尚未提取到账号。网页 Cookie：用 Safari 登录 pan.quark.cn。签到参数：打开夸克 App 的网盘签到页。</p>") +
       "<p>全部账号在 <code>local_storage_data</code> 的 <code>pan.quark.cn</code> → <code>quark_accounts</code>；最新网页账号的 Cookie 另写在 <code>.quark.cn</code>。</p></main></body></html>";
   }
@@ -1007,7 +1023,8 @@
   function showPage(error) {
     try {
       finishResponse(renderPage({
-        config: readConfig(), accounts: readState().accounts, status: readJson(STATUS_KEY), error: error || "", csrf: csrfToken()
+        config: readConfig(), accounts: readState().accounts, status: readJson(STATUS_KEY), error: error || "", csrf: csrfToken(),
+        always: alwaysUpload(), fromArgument: !!readArgument().always
       }));
     } catch (renderError) { showFailure(); }
   }
@@ -1068,6 +1085,10 @@
     if (!form.csrf || form.csrf !== csrfToken()) { showPage("配置未保存：请刷新页面后重新提交"); return; }
     if (form.action === "delete") { deleteAccount(form.account || ""); return; }
     if (form.action === "sync") { syncAccounts(); return; }
+    if (form.action === "mode") {
+      showPage(storageWrite(ALWAYS_KEY, form.always === "1" ? "1" : "0") ? "" : "上传方式保存失败");
+      return;
+    }
     var current = readConfig();
     var normalized = normalizeConfig({
       host: form.host,
@@ -1080,15 +1101,35 @@
     showPage("");
   }
 
-  function uploadCaptured(config, id, announce) {
+  // 每次都上传时服务器故障会让请求连续失败，失败提醒 10 分钟内只弹一次。
+  function mayAlert() {
+    if (!alwaysUpload()) return true;
+    var now = Date.now();
+    if (now - Number(storageRead(ALERT_KEY)) < RETRY_INTERVAL) return false;
+    storageWrite(ALERT_KEY, String(now));
+    return true;
+  }
+
+  // 该登录第一次上传成功才弹通知；以回调时的记录为准，失败后恢复也能提醒到。
+  function firstSuccess(config, login) {
+    var accounts = readState().accounts;
+    var account = accounts[findSession(accounts, login.type, login.primary)];
+    return !!account && plainObject(account.synced)[uploadMark(config, login.primary)] === undefined;
+  }
+
+  function uploadCaptured(config, id, login) {
     var accounts = readState().accounts;
     var account = accounts[id];
     if (!account) { complete({}); return; }
     var label = "「" + accountLabel(account, accounts) + "」" + typeLabel(account.type);
     uploadAccounts(config, function (error, count, snapshot) {
       try {
-        if (error) { writeStatus(false, error.message); notify(label + "上传失败：" + error.message); }
+        if (error) {
+          writeStatus(false, error.message);
+          if (mayAlert()) notify(label + "上传失败：" + error.message);
+        }
         else {
+          var announce = firstSuccess(config, login);
           settleUpload(config, snapshot);
           writeStatus(true, "已上传，云端共 " + count + " 项");
           if (announce) notify("已上传" + label + "，云端共 " + count + " 项");
@@ -1105,12 +1146,13 @@
     var now = Date.now();
     var config = readConfig();
     var session = uploadMark(config, account.primary);
-    var due = uploadDue(account, config, now);
+    // 开关打开时跳过节流和内容比较；没有配置时没有可上传的目标，仍按默认处理。
+    var always = !!config && alwaysUpload();
+    var routine = uploadDue(account, config, now);
+    var due = always || routine;
     // 缺账号 ID 时单独按节流补查，已上传过的凭据也能补上。
     var lookup = !account.ucid && !within(account.looked, session, now, REFRESH_INTERVAL);
     if (!due && !result.changed && !lookup) { complete({}); return; }
-    // 新的登录凭据才弹通知，定时刷新保持安静。
-    var announce = plainObject(account.synced)[session] === undefined;
     // 发请求前先记下尝试时间，同一页面的并发请求不会重复查询和上传。
     var times = {};
     if (due) times.attempted = remember(account.attempted, session, now);
@@ -1120,10 +1162,11 @@
     if (!due && !lookup) { complete({}); return; }
     fetchUcid(account, lookup, function (ucid) {
       if (!due && !ucid) { complete({}); return; }
-      fetchNickname(account, function (nickname) {
+      // 昵称查询仍按默认节流，取不到昵称时不会每个请求都查。
+      fetchNickname(account, routine || !!ucid, function (nickname) {
         try {
           var merged = applyProfile(account, { ucid: ucid, nickname: nickname });
-          if (config) { uploadCaptured(config, merged, announce); return; }
+          if (config) { uploadCaptured(config, merged, captured); return; }
           writeStatus(false, "已在本地保存账号，尚未配置 CookieCloud");
           notify("已保存" + typeLabel(captured.type) + "，请先打开配置页填写 CookieCloud");
           complete({});
@@ -1161,7 +1204,11 @@
   function readArgument() {
     if (typeof $argument === "undefined" || $argument == null || $argument === "") return {};
     var raw = typeof $argument === "object" ? $argument : parseArgumentText($argument);
-    return { host: argumentText(raw.host, true), uuid: argumentText(raw.uuid, true), password: argumentText(raw.password, false) };
+    var always = argumentText(raw.always, true);
+    return {
+      host: argumentText(raw.host, true), uuid: argumentText(raw.uuid, true), password: argumentText(raw.password, false),
+      always: always === "true" || always === "false" ? always : ""
+    };
   }
 
   function applyArgument() {

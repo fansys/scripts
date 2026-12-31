@@ -1,5 +1,5 @@
 #!name=夸克网盘 Cookie
-#!desc=提取本机夸克网盘网页 Cookie 和 App 签到参数，合并上传到自建 CookieCloud，支持多账号（更新于 2026-12-31 12:10）
+#!desc=提取本机夸克网盘网页 Cookie 和 App 签到参数，合并上传到自建 CookieCloud，支持多账号（更新于 2026-12-31 12:16）
 #!author=fansys
 #!icon=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/icon.png
 #!homepage=https://github.com/fansys/scripts/tree/main/Scripts/quark

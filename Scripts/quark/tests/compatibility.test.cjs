@@ -166,6 +166,8 @@ test("subscriptions share the main script, matchers, hosts and timestamp", () =>
     assert.ok(text.includes(hosts), platform);
     assert.ok(text.includes("Scripts/quark/icon.png"), platform);
   }
+  assert.ok(files.Loon.includes("always = switch, false,"));
+  assert.equal(files.Loon.split("{${host}, ${uuid}, ${password}, ${always}}").length - 1, 4);
   const literal = pattern => pattern.replace(/\//g, "\\/");
   for (const pattern of [api.WEB_PATTERN, api.APP_PATTERN, api.CONFIG_PATTERN]) {
     assert.ok(files.Loon.includes(`/${literal(pattern)}/`));
@@ -489,6 +491,76 @@ test("a root folder that does not name a single owner gives no account id", asyn
     await run("Loon", signRequest("akps1"), { store: configStore(), http });
     assert.equal(cloudList(decrypt(state.posted))[0].account_id, expected, owners.join());
   }
+});
+
+// 打开开关：Loon 走插件参数，其他平台走配置页。
+async function switchAlways(platform, store, on) {
+  if (platform === "Loon") return { argument: { always: on } };
+  await run(platform, { method: "GET", url: pageUrl }, { store });
+  await run(platform, { method: "POST", url: pageUrl, body: form({ csrf: store["quark.cookiecloud.csrf"], action: "mode", always: on ? "1" : "0" }) }, { store });
+  return {};
+}
+
+for (const platform of platforms) {
+  test(`${platform} can upload on every capture and go back to the default`, async () => {
+    const store = configStore();
+    const state = {};
+    const http = cloud(state);
+    const on = await switchAlways(platform, store, true);
+    const counts = [];
+    const notes = [];
+    for (let index = 0; index < 3; index++) {
+      const output = await run(platform, webRequest(), { store, http, ...on });
+      counts.push(uploads(output.calls).length);
+      notes.push(output.notes.length);
+    }
+    assert.deepEqual(counts, [1, 1, 1]);
+    assert.deepEqual(notes, [1, 0, 0]);
+    const off = await switchAlways(platform, store, false);
+    assert.equal((await run(platform, webRequest(), { store, http, ...off })).calls.length, 0);
+  });
+}
+
+test("upload every time reports a persisting failure once and stays quiet without a configuration", async () => {
+  const store = configStore();
+  const state = { failPost: true };
+  const http = cloud(state);
+  const argument = { always: true };
+  const first = await run("Loon", webRequest(), { store, http, argument });
+  const second = await run("Loon", webRequest(), { store, http, argument });
+  assert.deepEqual([uploads(first.calls).length, uploads(second.calls).length], [1, 1]);
+  assert.deepEqual([first.notes.length, second.notes.length], [1, 0]);
+
+  const bare = {};
+  await run("Loon", webRequest(), { store: bare, http: cloud(), argument });
+  const again = await run("Loon", webRequest(), { store: bare, http: cloud(), argument });
+  assert.equal(again.calls.length + again.notes.length, 0);
+});
+
+test("upload every time still announces the first success and looks up a missing nickname once", async () => {
+  const store = configStore();
+  const state = { failPost: true };
+  const inner = cloud(state);
+  const http = (opts, callback) => opts.url.startsWith("https://pan.quark.cn/account/info")
+    ? callback(null, { status: 200, statusCode: 200, body: "{}" })
+    : inner(opts, callback);
+  const argument = { always: true };
+  await run("Loon", webRequest(), { store, http, argument });
+  state.failPost = false;
+  const recovered = await run("Loon", webRequest(), { store, http, argument });
+  assert.equal(recovered.notes.length, 1);
+  assert.match(recovered.notes[0], /已上传/);
+  assert.ok(!recovered.calls.some(call => call.url.includes("account/info")));
+});
+
+test("the Loon switch overrides the saved page setting", async () => {
+  const store = { ...configStore(), "quark.cookiecloud.always": "1" };
+  const http = cloud();
+  await run("Loon", webRequest(), { store, http, argument: { always: false } });
+  assert.equal((await run("Loon", webRequest(), { store, http, argument: { always: false } })).calls.length, 0);
+  const page = await run("Loon", { method: "GET", url: pageUrl }, { store, argument: { always: false } });
+  assert.ok(page.result.response.body.includes("由 Loon 插件开关控制"));
+  assert.ok(!page.result.response.body.includes("改回默认"));
 });
 
 test("the config page checks CSRF, masks secrets and deletes only that account's cookies", async () => {
