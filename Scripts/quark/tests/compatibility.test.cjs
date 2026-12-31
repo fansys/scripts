@@ -43,7 +43,7 @@ const cloudList = payload => JSON.parse(payload.local_storage_data["pan.quark.cn
 function elapse(store, milliseconds) {
   const state = JSON.parse(store["quark.cookiecloud.accounts"]);
   for (const account of Object.values(state.accounts)) {
-    for (const times of [account.synced, account.attempted]) {
+    for (const times of [account.synced, account.attempted, account.looked]) {
       for (const key of Object.keys(times || {})) times[key] -= milliseconds;
     }
   }
@@ -67,7 +67,7 @@ async function run(platform, request, options = {}) {
   const read = key => Object.prototype.hasOwnProperty.call(store, key) ? store[key] : null;
   const write = (value, key) => { store[key] = String(value); return true; };
   function send(method, opts, callback) {
-    calls.push({ method, url: opts.url, body: opts.body, headers: opts.headers });
+    calls.push({ method, url: opts.url, body: opts.body, headers: opts.headers, options: opts });
     http({ ...opts, method }, (error, response) => callback(error, response, response && response.body));
   }
   if (platform === "QuantumultX") {
@@ -95,6 +95,10 @@ function cloud(state = {}) {
   return (opts, callback) => {
     const reply = (status, body) => callback(null, { status, statusCode: status, body });
     if (opts.url.startsWith("https://pan.quark.cn/account/info")) return reply(200, JSON.stringify({ data: { nickname: state.nickname || "小明" }, code: "OK" }));
+    if (opts.url.includes("/1/clouddrive/file/sort")) {
+      const ucid = state.ucid && state.ucid(opts);
+      return reply(200, JSON.stringify({ data: { list: ucid ? [{ fid: "f1", owner_ucid: ucid }] : [] } }));
+    }
     if (opts.url === `${host}/get/${uuid}`) {
       if (state.status) return reply(state.status, state.body == null ? "" : state.body);
       if (!state.encrypted) return reply(404, "Not Found");
@@ -123,8 +127,9 @@ test("the crypto block stays identical to the aliyunpan script", () => {
 });
 
 test("web cookies require a login and app parameters require all three values", () => {
-  assert.equal(api.extractWeb(webCookie).id, `web:${md5("uid-0001").slice(0, 16)}`);
-  assert.equal(api.extractWeb("__pus=abc").id, "web:default");
+  assert.equal(api.extractWeb(webCookie).uid, md5("uid-0001"));
+  assert.equal(api.extractWeb(webCookie).primary, md5("pus-secret-value-0001"));
+  assert.equal(api.extractWeb("__pus=abc").uid, "");
   for (const value of ["", "__uid=1; b=2", "__pus=", "__pus=a\nb", `__pus=${"a".repeat(9000)}`]) assert.equal(api.extractWeb(value), null);
   assert.equal(api.extractApp(appUrl).cookie, "kps=AAkps+1234/==; sign=AAsign+5678=; vcode=1767150000000;");
   assert.equal(api.extractApp("https://drive-m.quark.cn/1/clouddrive/x?kps=abc&sign=def"), null);
@@ -271,7 +276,7 @@ test("changing the CookieCloud target uploads unchanged credentials again", asyn
     store, argument: { uuid: moved },
     http: (opts, callback) => { calls.push(opts.url); callback(new Error("offline")); }
   });
-  assert.deepEqual(calls, [`${host}/get/${moved}`]);
+  assert.deepEqual(calls.filter(url => url.startsWith(host)), [`${host}/get/${moved}`]);
 });
 
 test("an unnamed entry merged into a named one is removed from the cloud", async () => {
@@ -279,7 +284,72 @@ test("an unnamed entry merged into a named one is removed from the cloud", async
   const state = {};
   const http = cloud(state);
   for (const cookie of ["__pus=p1", "__uid=u; __pus=p1", "__uid=u; __pus=p2"]) await run("Loon", webRequest(cookie), { store, http });
-  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.id), [`web:${md5("u").slice(0, 16)}`]);
+  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.cookie), ["__uid=u; __pus=p2"]);
+});
+
+// 凭据里带 a 的属于账号 A，带 b 的属于账号 B。
+const owner = opts => {
+  const credential = opts.headers && opts.headers.Cookie ? /__pus=(\w+)/.exec(opts.headers.Cookie)[1] : new URL(opts.url).searchParams.get("kps");
+  return credential.startsWith("a") ? "1001" : "1002";
+};
+const signRequest = kps => ({ method: "GET", url: `https://drive-m.quark.cn/1/clouddrive/config?kps=${kps}&sign=s&vcode=1`, headers: {} });
+
+test("several accounts are kept apart and each credential carries its account id", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  const http = cloud(state);
+  for (const request of [webRequest("__uid=ua; __pus=a1"), webRequest("__uid=ub; __pus=b1"), signRequest("akps1"), signRequest("bkps1")]) {
+    await run("Loon", request, { store, http });
+  }
+  const list = cloudList(decrypt(state.posted));
+  assert.deepEqual(list.map(item => `${item.type}:${item.account_id}`).sort(), ["app:1001", "app:1002", "web:1001", "web:1002"]);
+  assert.ok(list.every(item => item.nickname === "小明"));
+});
+
+for (const platform of platforms) {
+  test(`${platform} keeps one entry per account id across new logins`, async () => {
+    const store = configStore();
+    const state = { ucid: owner };
+    const http = cloud(state);
+    for (const request of [webRequest("__uid=x1; __pus=a1"), signRequest("akps1"), webRequest("__uid=x2; __pus=a2"), signRequest("akps2")]) {
+      await run(platform, request, { store, http });
+    }
+    const list = cloudList(decrypt(state.posted));
+    assert.equal(list.length, 2);
+    assert.deepEqual(list.map(item => item.cookie).sort(), ["__uid=x2; __pus=a2", "kps=akps2; sign=s; vcode=1;"]);
+    assert.equal(Object.keys(accountsOf(store)).length, 2);
+  });
+}
+
+test("accounts with different account ids are not merged by a shared __uid", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  const http = cloud(state);
+  await run("Surge", webRequest("__uid=same; __pus=a1"), { store, http });
+  await run("Surge", webRequest("__uid=same; __pus=b1"), { store, http });
+  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.account_id).sort(), ["1001", "1002"]);
+});
+
+test("another device's entry for the same account id is merged into the newer login", async () => {
+  const state = { ucid: owner };
+  const http = cloud(state);
+  await run("Loon", signRequest("akps1"), { store: configStore(), http });
+  await run("Loon", signRequest("akps2"), { store: configStore(), http });
+  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.cookie), ["kps=akps2; sign=s; vcode=1;"]);
+});
+
+test("deleting an account removes its cloud copy and keeps the other one", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  const http = cloud(state);
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http });
+  await run("Loon", webRequest("__uid=ub; __pus=b1"), { store, http });
+  await run("Loon", { method: "GET", url: pageUrl }, { store });
+  const id = Object.entries(accountsOf(store)).find(([, account]) => account.ucid === "1001")[0];
+  await run("Loon", { method: "POST", url: pageUrl, body: form({ csrf: store["quark.cookiecloud.csrf"], action: "delete", account: id }) }, { store, http });
+  const payload = decrypt(state.posted);
+  assert.deepEqual(cloudList(payload).map(item => item.account_id), ["1002"]);
+  assert.equal(cookieMap(payload).__pus, "b1");
 });
 
 test("a request missing some cookies does not shrink the saved set", async () => {
@@ -295,7 +365,9 @@ test("the same session with and without __uid stays one account", async () => {
     const store = configStore();
     const state = {};
     for (const cookie of order) await run("Surge", webRequest(cookie), { store, http: cloud(state) });
-    assert.deepEqual(Object.keys(accountsOf(store)), [`web:${md5("u1").slice(0, 16)}`]);
+    // 不带 __uid 的登录凭据与带 __uid 的相同，仍是一个账号。
+    assert.equal(Object.keys(accountsOf(store)).length, 1);
+    assert.equal(Object.values(accountsOf(store))[0].uid, md5("u1"));
   }
 });
 
@@ -335,10 +407,88 @@ test("an unreadable CookieCloud response never leads to an upload", async () => 
 test("without a configuration the account stays local and nothing is sent", async () => {
   const output = await run("QuantumultX", webRequest(), { http: cloud() });
   assert.equal(uploads(output.calls).length, 0);
-  assert.equal(output.calls.every(call => call.url.startsWith("https://pan.quark.cn/")), true);
+  assert.equal(output.calls.every(call => /^https:\/\/(pan|drive-pc)\.quark\.cn\//.test(call.url)), true);
   assert.equal(Object.keys(accountsOf(output.store)).length, 1);
   assert.match(output.notes[0], /配置页/);
   assert.equal((await run("QuantumultX", webRequest(), { store: output.store, http: cloud() })).notes.length, 0);
+});
+
+for (const platform of platforms) {
+  test(`${platform} looks up a missing account id again for uploaded credentials`, async () => {
+    const store = configStore();
+    const state = {};
+    const http = cloud(state);
+    await run(platform, signRequest("akps1"), { store, http });
+    assert.equal(cloudList(decrypt(state.posted))[0].account_id, "");
+    state.ucid = owner;
+    assert.equal((await run(platform, signRequest("akps1"), { store, http })).calls.length, 0);
+    elapse(store, 3600001);
+    state.failPost = true;
+    await run(platform, signRequest("akps1"), { store, http });
+    state.failPost = false;
+    elapse(store, 3600001);
+    const retried = await run(platform, signRequest("akps1"), { store, http });
+    assert.equal(uploads(retried.calls).length, 1);
+    assert.equal(cloudList(decrypt(state.posted))[0].account_id, "1001");
+    assert.equal((await run(platform, signRequest("akps1"), { store, http })).calls.length, 0);
+  });
+
+  test(`${platform} sends Quark requests without the client's cookie jar`, async () => {
+    const output = await run(platform, webRequest("__uid=ua; __pus=a1"), { store: configStore(), http: cloud({ ucid: owner }) });
+    const lookups = output.calls.filter(call => /quark\.cn\//.test(call.url));
+    assert.equal(lookups.length, 2);
+    for (const call of lookups) {
+      assert.equal(platform === "QuantumultX" ? call.options.opts["auto-cookie"] : call.options["auto-cookie"], false);
+    }
+  });
+}
+
+test("a new login without an account id does not take over another account by __uid", async () => {
+  const store = configStore();
+  const state = { ucid: opts => /__pus=a1/.test(opts.headers.Cookie) ? "1001" : "" };
+  const http = cloud(state);
+  await run("Surge", webRequest("__uid=same; __pus=a1"), { store, http });
+  await run("Surge", webRequest("__uid=same; __pus=b1"), { store, http });
+  const list = cloudList(decrypt(state.posted));
+  assert.deepEqual(list.map(item => `${item.account_id}|${item.cookie}`).sort(), ["1001|__uid=same; __pus=a1", "|__uid=same; __pus=b1"]);
+});
+
+test("deleting an account also removes another device's copy when one side lacks the account id", async () => {
+  for (const [localId, remoteId] of [["1001", ""], ["", "1001"]]) {
+    const local = configStore();
+    const state = {};
+    const http = cloud(state);
+    state.ucid = () => localId;
+    await run("Loon", webRequest("__uid=ua; __pus=a1"), { store: local, http });
+    state.ucid = () => remoteId;
+    await run("Loon", webRequest("__uid=ua; __pus=a2"), { store: configStore(), http });
+    await run("Loon", { method: "GET", url: pageUrl }, { store: local });
+    const id = Object.keys(accountsOf(local))[0];
+    await run("Loon", { method: "POST", url: pageUrl, body: form({ csrf: local["quark.cookiecloud.csrf"], action: "delete", account: id }) }, { store: local, http });
+    assert.equal(decrypt(state.posted).local_storage_data["pan.quark.cn"].quark_accounts, undefined, `${localId}/${remoteId}`);
+  }
+});
+
+test("logging in again at the account limit keeps every account", async () => {
+  const store = configStore();
+  const state = { ucid: opts => new URL(opts.url).searchParams.get("kps").split("-")[0] };
+  const http = cloud(state);
+  for (let index = 0; index < 10; index++) await run("Loon", signRequest(`u${index}-1`), { store, http });
+  await run("Loon", signRequest("u9-2"), { store, http });
+  const ids = Object.values(accountsOf(store)).map(account => account.ucid).sort();
+  assert.deepEqual(ids, ["u0", "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9"]);
+});
+
+test("a root folder that does not name a single owner gives no account id", async () => {
+  for (const [owners, expected] of [[["0"], ""], [["1001", "2002"], ""], [["1001", "1001"], "1001"]]) {
+    const state = {};
+    const inner = cloud(state);
+    const http = (opts, callback) => opts.url.includes("/file/sort")
+      ? callback(null, { status: 200, statusCode: 200, body: JSON.stringify({ data: { list: owners.map(owner_ucid => ({ owner_ucid })) } }) })
+      : inner(opts, callback);
+    await run("Loon", signRequest("akps1"), { store: configStore(), http });
+    assert.equal(cloudList(decrypt(state.posted))[0].account_id, expected, owners.join());
+  }
 });
 
 test("the config page checks CSRF, masks secrets and deletes only that account's cookies", async () => {

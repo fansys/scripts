@@ -1,5 +1,5 @@
 /*
- * Last updated: 2026-12-31 10:06
+ * Last updated: 2026-12-31 12:10
  * Capture Quark Drive web cookies and app sign-in parameters from the signed-in
  * device and merge them into the user's own CookieCloud.
  * Quantumult X, Loon, Shadowrocket and Surge.
@@ -13,7 +13,7 @@
   var LIMITS = { web: 20, app: 10 };
   var BODY_LIMIT = 1500000;
   var COOKIE_LIMIT = 8192;
-  // 昵称、读、写三次请求合计须小于订阅里的脚本超时（30 秒）。
+  // 账号 ID、昵称、读、写四次请求合计须小于订阅里的脚本超时（30 秒）。
   var REQUEST_TIMEOUT = 8000;
   var NICKNAME_TIMEOUT = 4000;
   // 每个网页请求都带 Cookie：同一登录状态最多每小时上传一次，失败后 10 分钟内不重试。
@@ -24,6 +24,11 @@
   var STORAGE_DOMAIN = "pan.quark.cn";
   var AUTH_COOKIES = ["__pus", "__puus", "__uid", "__kp", "__kps", "__ktd"];
   var NICKNAME_URL = "https://pan.quark.cn/account/info?fr=pc&platform=pc";
+  // 根目录列表项的 owner_ucid 即账号 ID；两个地址分别配网页 Cookie 和 App 签到参数。
+  var LIST_QUERY = "pdir_fid=0&_page=1&_size=10";
+  var WEB_LIST_URL = "https://drive-pc.quark.cn/1/clouddrive/file/sort?pr=ucpro&fr=pc&" + LIST_QUERY;
+  var APP_LIST_URL = "https://drive-m.quark.cn/1/clouddrive/file/sort?pr=ucpro&fr=android&" + LIST_QUERY;
+  var UCID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
   var WEB_PATTERN = "^https://(?:pan|drive|drive-pc)\\.quark\\.cn(?::443)?/(?:account/info|1/clouddrive/)";
   var APP_PATTERN = "^https://drive-m\\.quark\\.cn(?::443)?/1/clouddrive/[^?]*\\?(?:.*&)?kps=";
   var CONFIG_PATTERN = "^https://drive-pc\\.quark\\.cn(?::443)?/quark-cookiecloud/?(?:\\?.*)?$";
@@ -467,14 +472,93 @@
     return Object.keys(pairs).map(function (name) { return name + "=" + pairs[name]; }).join("; ");
   }
 
+  function unique(values) {
+    return values.filter(function (value, index) { return value && values.indexOf(value) === index; }).slice(0, SESSION_LIMIT);
+  }
+
+  // primary 是当前登录凭据的摘要，sessions 记录该账号用过的几个登录。
+  function hydrate(account) {
+    var pairs = cookiePairs(account.cookie);
+    var primary = md5Hex(String((account.type === "app" ? pairs.kps : pairs.__pus) || ""));
+    return Object.assign({}, account, {
+      primary: primary,
+      uid: account.type === "web" && pairs.__uid ? md5Hex(pairs.__uid) : "",
+      ucid: account.ucid || "",
+      sessions: unique([primary].concat(account.sessions || []))
+    });
+  }
+
+  function idFrom(type, key) { return type + ":" + md5Hex(key).slice(0, 16); }
+
+  function sessionId(type, primary) { return idFrom(type, "session:" + primary); }
+
+  // 账号 ID 优先用 ucid，取不到时退回 __uid，再退回登录凭据。
+  function accountId(account) {
+    if (account.ucid) return idFrom(account.type, "ucid:" + account.ucid);
+    if (account.uid) return idFrom(account.type, "uid:" + account.uid);
+    return sessionId(account.type, account.primary);
+  }
+
+  // 任一边有 ucid 时只认 ucid；两边都缺时才按 __uid，避免把另一个账号并进来。
+  function sameAccount(a, b) {
+    if (a.type !== b.type) return false;
+    if (a.sessions.some(function (session) { return b.sessions.indexOf(session) >= 0; })) return true;
+    if (a.ucid || b.ucid) return a.ucid === b.ucid;
+    return !!a.uid && a.uid === b.uid;
+  }
+
+  // __uid 形式的删除标记；weak 只用来匹配缺 ucid 的云端记录。
+  function uidKey(account) { return idFrom(account.type, "uid:" + account.uid); }
+
+  function weakUidKey(account) { return idFrom(account.type, "removed-uid:" + account.uid); }
+
+  function joinAccounts(newer, older) {
+    return Object.assign({}, older, newer, {
+      ucid: newer.ucid || older.ucid,
+      uid: newer.uid || older.uid,
+      nickname: newer.nickname || older.nickname || "",
+      sessions: unique(newer.sessions.concat(older.sessions)),
+      synced: Object.assign({}, older.synced, newer.synced),
+      attempted: Object.assign({}, older.attempted, newer.attempted),
+      looked: Object.assign({}, older.looked, newer.looked)
+    });
+  }
+
+  // 同一账号的多条记录合并为一条，凭据取最新的；时间相同时以列表靠后的为准。
+  function collapse(list) {
+    var groups = [];
+    list.slice().sort(function (a, b) {
+      var left = String(a.updatedAt || ""), right = String(b.updatedAt || "");
+      return left === right ? 0 : (left < right ? -1 : 1);
+    }).forEach(function (account) {
+      var merged = account;
+      groups = groups.filter(function (group) {
+        if (!sameAccount(merged, group)) return true;
+        merged = joinAccounts(merged, group);
+        return false;
+      }).concat([merged]);
+    });
+    var out = {};
+    groups.forEach(function (account) {
+      var id = accountId(account);
+      out[id] = Object.assign({}, account, { id: id });
+    });
+    return limitAccounts(out);
+  }
+
+  function findSession(accounts, type, primary) {
+    return Object.keys(accounts).filter(function (id) {
+      return accounts[id].type === type && accounts[id].sessions.indexOf(primary) >= 0;
+    })[0] || "";
+  }
+
   // 只认已登录的网页请求（带 __pus）。账号按 __uid 区分。
   function extractWeb(header) {
     var cookie = typeof header === "string" ? header.trim() : "";
     if (!validCredential(cookie)) return null;
     var pairs = cookiePairs(cookie);
     if (!pairs.__pus) return null;
-    var id = "web:" + (pairs.__uid ? md5Hex(pairs.__uid).slice(0, 16) : "default");
-    return { id: id, type: "web", cookie: mergeCookie("", cookie), primary: md5Hex(pairs.__pus) };
+    return hydrate({ type: "web", cookie: mergeCookie("", cookie) });
   }
 
   // 签到参数在 App 请求的 URL 里，解码一次后保存，使用方按普通参数编码即可。
@@ -496,10 +580,7 @@
     if (!valid) return null;
     var cookie = "kps=" + params.kps + "; sign=" + params.sign + "; vcode=" + params.vcode + ";";
     if (!validCredential(cookie)) return null;
-    return {
-      id: "app:" + md5Hex(params.kps).slice(0, 16), type: "app", primary: md5Hex(params.kps),
-      cookie: cookie
-    };
+    return hydrate({ type: "app", cookie: cookie });
   }
 
   function plainObject(value) {
@@ -511,7 +592,7 @@
     var accounts = {};
     Object.keys(plainObject(stored.accounts)).forEach(function (id) {
       var item = stored.accounts[id];
-      if (item && validCredential(item.cookie)) accounts[id] = item;
+      if (item && validCredential(item.cookie)) accounts[id] = hydrate(item);
     });
     return { accounts: accounts, removed: Object.assign({}, plainObject(stored.removed)) };
   }
@@ -539,35 +620,55 @@
     return out;
   }
 
+  // 没见过的登录先单独记一条，查到账号 ID 后再与已有账号合并。
   function upsertAccount(state, captured) {
     var accounts = Object.assign({}, state.accounts);
     var removed = Object.assign({}, state.removed);
-    var id = captured.id;
-    var previous;
-    // 同一会话可能先后带或不带 __uid，合并为一条并保留带 __uid 的键。
-    if (captured.type === "web") {
-      var twin = Object.keys(accounts).filter(function (key) {
-        return key !== id && accounts[key].type === "web" && accounts[key].primary === captured.primary;
-      })[0];
-      if (twin && id === "web:default") id = twin;
-      else if (twin) {
-        previous = accounts[twin];
-        delete accounts[twin];
-        removed[twin] = new Date().toISOString();
-      }
-    }
-    previous = accounts[id] || previous;
-    var sameSession = captured.type === "web" && previous && previous.primary === captured.primary;
-    var text = sameSession ? mergeCookie(previous.cookie, captured.cookie) : captured.cookie;
+    var id = findSession(accounts, captured.type, captured.primary) || sessionId(captured.type, captured.primary);
+    var previous = accounts[id];
+    var sameLogin = captured.type === "web" && previous && previous.primary === captured.primary;
+    var text = sameLogin ? mergeCookie(previous.cookie, captured.cookie) : captured.cookie;
     if (!validCredential(text)) text = captured.cookie;
-    var changed = !previous || previous.cookie !== text || removed[id] !== undefined;
-    delete removed[id];
-    accounts[id] = Object.assign({}, previous, captured, {
+    var changed = !previous || previous.cookie !== text || removed[sessionId(captured.type, captured.primary)] !== undefined;
+    var account = Object.assign({}, previous, captured, {
       id: id, cookie: text,
+      uid: captured.uid || (previous ? previous.uid : ""),
+      ucid: previous ? previous.ucid : "",
       nickname: previous ? previous.nickname || "" : "",
+      sessions: unique([captured.primary].concat(previous ? previous.sessions : [])),
       updatedAt: changed ? new Date().toISOString() : previous.updatedAt
     });
-    return { id: id, state: { accounts: limitAccounts(accounts), removed: removed }, changed: changed };
+    delete removed[sessionId(captured.type, captured.primary)];
+    delete removed[accountId(account)];
+    if (account.uid) {
+      delete removed[uidKey(account)];
+      delete removed[weakUidKey(account)];
+    }
+    accounts[id] = account;
+    // 数量上限在合并后由 collapse 处理，否则重新登录的临时条目会挤掉别的账号。
+    return { id: id, state: { accounts: accounts, removed: removed }, changed: changed };
+  }
+
+  // 写回查到的账号 ID 和昵称，并合并同一账号的记录；返回合并后的键。
+  function applyProfile(account, profile) {
+    var state = readState();
+    var id = findSession(state.accounts, account.type, account.primary);
+    if (!id) return "";
+    var current = state.accounts[id];
+    var found = !!profile.ucid && profile.ucid !== current.ucid;
+    state.accounts[id] = Object.assign({}, current, {
+      ucid: profile.ucid || current.ucid,
+      nickname: profile.nickname || current.nickname || ""
+    });
+    // 时间相同时刚抓到的这条排在最后，以它的凭据为准。
+    var others = Object.keys(state.accounts).filter(function (key) { return key !== id; });
+    var accounts = collapse(others.concat(id).map(function (key) { return state.accounts[key]; }));
+    var merged = findSession(accounts, account.type, account.primary);
+    delete state.removed[merged];
+    // 新查到的账号 ID 要补到云端；清掉已传标记，这次上传失败时之后还会重试。
+    if (found && merged) delete accounts[merged].syncedHash;
+    writeState({ accounts: accounts, removed: state.removed });
+    return merged;
   }
 
   // 上传记录带上目标配置：换了 CookieCloud 配置后，之前的记录自然失效。
@@ -597,9 +698,14 @@
     return !within(account.synced, session, now, REFRESH_INTERVAL) && !within(account.attempted, session, now, RETRY_INTERVAL);
   }
 
-  function accountLabel(account) {
-    if (account.nickname) return account.nickname;
-    return account.type === "app" ? "App 账号" : "网页账号";
+  function nicknameOf(account, accounts) {
+    if (account.nickname || !account.ucid) return account.nickname || "";
+    var named = Object.keys(accounts).filter(function (id) { return accounts[id].ucid === account.ucid && accounts[id].nickname; })[0];
+    return named ? accounts[named].nickname : "";
+  }
+
+  function accountLabel(account, accounts) {
+    return nicknameOf(account, accounts) || (account.type === "app" ? "App 账号" : "网页账号");
   }
 
   function typeLabel(type) { return type === "app" ? "签到参数" : "网页 Cookie"; }
@@ -608,7 +714,10 @@
     return {
       version: 1,
       accounts: orderedAccounts(accounts).map(function (account) {
-        return { id: account.id, type: account.type, nickname: account.nickname || "", cookie: account.cookie, updated_at: account.updatedAt || "" };
+        return {
+          id: account.id, type: account.type, account_id: account.ucid || "", nickname: nicknameOf(account, accounts),
+          cookie: account.cookie, updated_at: account.updatedAt || ""
+        };
       })
     };
   }
@@ -631,34 +740,25 @@
       try { parsed = JSON.parse(text); } catch (error) { return; }
       var accounts = parsed && Array.isArray(parsed.accounts) ? parsed.accounts : [];
       accounts.forEach(function (item) {
-        var match = item && /^(web|app):(?:[a-f0-9]{16}|default)$/.exec(String(item.id));
-        if (!match || match[1] !== item.type || !validCredential(item.cookie)) return;
-        found.push({ id: item.id, type: item.type, nickname: cleanLabel(item.nickname, 64), cookie: item.cookie, updatedAt: cleanLabel(item.updated_at, 32) });
+        if (!item || (item.type !== "web" && item.type !== "app") || !validCredential(item.cookie)) return;
+        var account = hydrate({
+          type: item.type, cookie: item.cookie, nickname: cleanLabel(item.nickname, 64),
+          ucid: UCID_PATTERN.test(item.account_id || "") ? item.account_id : "", updatedAt: cleanLabel(item.updated_at, 32)
+        });
+        found.push(Object.assign(account, { id: accountId(account) }));
       });
     });
     return found;
   }
 
-  function newerAccount(current, candidate) {
-    if (!current) return candidate;
-    var newer = String(candidate.updatedAt || "") >= String(current.updatedAt || "") ? candidate : current;
-    var older = newer === candidate ? current : candidate;
-    return Object.assign({}, newer, { nickname: newer.nickname || older.nickname });
-  }
-
   // 云端与本机按账号合并，取较新的一份；本机删除过且云端未更新的账号丢弃。
   function mergeAccounts(payload, accounts, removed) {
-    var merged = {};
-    cloudAccounts(payload).forEach(function (item) {
-      if (removed[item.id] && item.updatedAt <= removed[item.id]) return;
-      merged[item.id] = newerAccount(merged[item.id], item);
+    var kept = cloudAccounts(payload).filter(function (item) {
+      var keys = [item.id, sessionId(item.type, item.primary)];
+      if (item.uid) keys.push(item.ucid ? uidKey(item) : weakUidKey(item));
+      return !keys.some(function (key) { return removed[key] && item.updatedAt <= removed[key]; });
     });
-    Object.keys(accounts).forEach(function (id) { merged[id] = newerAccount(merged[id], accounts[id]); });
-    var unnamed = merged["web:default"];
-    if (unnamed && Object.keys(merged).some(function (id) {
-      return id !== "web:default" && merged[id].type === "web" && cookiePairs(merged[id].cookie).__pus === cookiePairs(unnamed.cookie).__pus;
-    })) delete merged["web:default"];
-    return limitAccounts(merged);
+    return collapse(kept.concat(Object.keys(accounts).map(function (id) { return accounts[id]; })));
   }
 
   // .quark.cn 下只放最新网页账号的真实 Cookie，整域拼接即可直接使用。
@@ -703,7 +803,8 @@
     }
     try {
       var headers = Object.assign({ Accept: "application/json" }, options.headers);
-      var request = { url: options.url, headers: headers };
+      // 不用客户端的 Cookie 缓存：查另一个账号时不能带上一个账号的 Cookie。
+      var request = { url: options.url, headers: headers, "auto-cookie": false, opts: { "auto-cookie": false } };
       if (options.body != null) { request.body = options.body; headers["Content-Type"] = "application/json"; }
       if (typeof $task !== "undefined" && $task && typeof $task.fetch === "function") {
         request.method = options.method;
@@ -721,6 +822,28 @@
       }
       finish(new Error("当前客户端不能发起 HTTP 请求"));
     } catch (error) { finish(error); }
+  }
+
+  // 取不到账号 ID（空网盘、接口异常）时按 __uid 或登录凭据区分。
+  function fetchUcid(account, wanted, callback) {
+    if (!wanted) { callback(""); return; }
+    var options = { method: "GET", url: WEB_LIST_URL, headers: { Cookie: account.cookie, Referer: "https://pan.quark.cn/" }, timeout: NICKNAME_TIMEOUT };
+    if (account.type === "app") {
+      var pairs = cookiePairs(account.cookie);
+      var query = ["kps", "sign", "vcode"].map(function (name) { return name + "=" + encodeURIComponent(pairs[name]); }).join("&");
+      options = { method: "GET", url: APP_LIST_URL + "&" + query, timeout: NICKNAME_TIMEOUT };
+    }
+    httpRequest(options, function (error, status, text) {
+      var owners = [];
+      try {
+        owners = JSON.parse(text).data.list.map(function (item) { return String(item.owner_ucid || ""); })
+          .filter(function (owner) { return owner && owner !== "0"; });
+      } catch (parseError) {}
+      // 根目录里混有他人的条目时无法判断，按取不到处理。
+      var agreed = owners.every(function (owner) { return owner === owners[0]; });
+      var ucid = agreed ? owners[0] || "" : "";
+      callback(!error && UCID_PATTERN.test(ucid) ? ucid : "");
+    });
   }
 
   // 昵称只用于区分账号，取不到时照常上传。
@@ -800,10 +923,11 @@
   function settleUpload(config, snapshot) {
     var state = readState();
     var now = Date.now();
-    Object.keys(snapshot.accounts).forEach(function (id) {
+    Object.keys(snapshot.accounts).forEach(function (key) {
+      var sent = snapshot.accounts[key];
+      var id = findSession(state.accounts, sent.type, sent.primary);
+      if (!id) return;
       var account = state.accounts[id];
-      var sent = snapshot.accounts[id];
-      if (!account) return;
       state.accounts[id] = Object.assign({}, account, {
         syncedHash: uploadMark(config, sent.cookie),
         synced: remember(account.synced, uploadMark(config, sent.primary), now)
@@ -844,7 +968,7 @@
   function renderPage(options) {
     var config = options.config;
     var rows = orderedAccounts(options.accounts).map(function (account) {
-      return "<tr><td>" + escapeHtml(accountLabel(account)) + "</td><td>" + typeLabel(account.type) +
+      return "<tr><td>" + escapeHtml(accountLabel(account, options.accounts)) + "</td><td>" + typeLabel(account.type) +
         "</td><td>" + escapeHtml(mask(account)) + "</td><td>" + (account.syncedHash === uploadMark(config, account.cookie) ? "已上传" : "未上传") +
         "</td><td>" + hiddenForm(options.csrf, "delete", "删除", "<input type=\"hidden\" name=\"account\" value=\"" + escapeHtml(account.id) + "\">") + "</td></tr>";
     }).join("");
@@ -914,7 +1038,11 @@
   function deleteAccount(id) {
     var state = readState();
     if (!Object.prototype.hasOwnProperty.call(state.accounts, id)) { showPage("账号不存在"); return; }
-    state.removed[id] = new Date().toISOString();
+    var account = state.accounts[id];
+    var deletedAt = new Date().toISOString();
+    var keys = [id, accountId(account)].concat(account.sessions.map(function (session) { return sessionId(account.type, session); }));
+    if (account.ucid && account.uid) keys.push(weakUidKey(account));
+    keys.forEach(function (key) { state.removed[key] = deletedAt; });
     delete state.accounts[id];
     if (!writeState(state)) { showPage("本地账号删除失败"); return; }
     var config = readConfig();
@@ -953,9 +1081,10 @@
   }
 
   function uploadCaptured(config, id, announce) {
-    var account = readState().accounts[id];
+    var accounts = readState().accounts;
+    var account = accounts[id];
     if (!account) { complete({}); return; }
-    var label = "「" + accountLabel(account) + "」" + typeLabel(account.type);
+    var label = "「" + accountLabel(account, accounts) + "」" + typeLabel(account.type);
     uploadAccounts(config, function (error, count, snapshot) {
       try {
         if (error) { writeStatus(false, error.message); notify(label + "上传失败：" + error.message); }
@@ -977,25 +1106,29 @@
     var config = readConfig();
     var session = uploadMark(config, account.primary);
     var due = uploadDue(account, config, now);
-    if (!due && !result.changed) { complete({}); return; }
+    // 缺账号 ID 时单独按节流补查，已上传过的凭据也能补上。
+    var lookup = !account.ucid && !within(account.looked, session, now, REFRESH_INTERVAL);
+    if (!due && !result.changed && !lookup) { complete({}); return; }
     // 新的登录凭据才弹通知，定时刷新保持安静。
     var announce = plainObject(account.synced)[session] === undefined;
-    // 发请求前先记下尝试时间，同一页面的并发请求不会重复上传。
-    if (due) result.state.accounts[id] = Object.assign({}, account, { attempted: remember(account.attempted, session, now) });
+    // 发请求前先记下尝试时间，同一页面的并发请求不会重复查询和上传。
+    var times = {};
+    if (due) times.attempted = remember(account.attempted, session, now);
+    if (lookup) times.looked = remember(account.looked, session, now);
+    result.state.accounts[id] = Object.assign({}, account, times);
     if (!writeState(result.state)) { notify("凭据已提取，但本地保存失败"); complete({}); return; }
-    if (!due) { complete({}); return; }
-    fetchNickname(account, function (nickname) {
-      try {
-        if (nickname) {
-          var state = readState();
-          if (state.accounts[id]) state.accounts[id] = Object.assign({}, state.accounts[id], { nickname: nickname });
-          writeState(state);
-        }
-        if (config) { uploadCaptured(config, id, announce); return; }
-        writeStatus(false, "已在本地保存账号，尚未配置 CookieCloud");
-        notify("已保存" + typeLabel(captured.type) + "，请先打开配置页填写 CookieCloud");
-        complete({});
-      } catch (error) { complete({}); }
+    if (!due && !lookup) { complete({}); return; }
+    fetchUcid(account, lookup, function (ucid) {
+      if (!due && !ucid) { complete({}); return; }
+      fetchNickname(account, function (nickname) {
+        try {
+          var merged = applyProfile(account, { ucid: ucid, nickname: nickname });
+          if (config) { uploadCaptured(config, merged, announce); return; }
+          writeStatus(false, "已在本地保存账号，尚未配置 CookieCloud");
+          notify("已保存" + typeLabel(captured.type) + "，请先打开配置页填写 CookieCloud");
+          complete({});
+        } catch (error) { complete({}); }
+      });
     });
   }
 
