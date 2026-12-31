@@ -1,0 +1,12 @@
+#!name=Emby
+#!icon=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/emby/icon.png
+#!desc=Emby 五个注册相关接口的本地响应（更新于 2026-11-26 23:12）
+#!author=qiangxinglin
+#!system=ios
+# 来源：https://github.com/qiangxinglin/Emby
+
+[Script]
+emby = type=http-request,pattern=^https:\/\/mb3admin\.com\/admin\/service\/(registration\/(validateDevice|validate|getStatus)|appstore\/register|supporter\/retrievekey)\/?(\?.*)?$,script-path=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/emby/emby.js,timeout=10
+
+[MITM]
+hostname = %APPEND% mb3admin.com

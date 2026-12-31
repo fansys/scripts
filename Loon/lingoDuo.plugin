@@ -1,0 +1,13 @@
+#!name=Duolingo Max 解锁
+#!desc=Duolingo iOS 会员字段改写
+#!author=Takagivegeta
+#!homepage=https://github.com/TAKAGIVEGETA/MyScripts/tree/main/lingoDuo
+#!icon=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/lingoDuo/icon.png
+#!loon_version=3.5.1(983)
+#!date=2026-11-29 08:11
+
+[Script]
+response if ${url} ~= /^https?:\/\/(ios-api-[a-z0-9-]+|api\d+)\.duolingo\.c(n|om)\/2023-05-23\/(batch|users\/[^\/?#]+)(?:[?#]|$)/i then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/lingoDuo/lingoDuo-xaM.js") with tag="解锁Max", timeout=120, requires_body=true
+
+[Mitm]
+hostname = ios-api-*.duolingo.com, ios-api-*.duolingo.cn, api*.duolingo.com, api*.duolingo.cn

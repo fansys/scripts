@@ -1,0 +1,20 @@
+#!name=阿里云盘签到 Token
+#!desc=提取本机阿里云盘登录 refresh_token，合并上传到自建 CookieCloud，支持多账号
+#!author=fansys
+#!icon=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/icon.png
+#!homepage=https://github.com/fansys/scripts/tree/main/Scripts/aliyunpan
+#!loon_version=3.5.1(983)
+#!date=2026-12-30 18:16
+
+[Argument]
+host = input, "", tag = CookieCloud 地址, desc = http 或 https，可带端口和路径，不能是阿里云盘域名
+uuid = input, "", tag = UUID, desc = 8 至 64 位字母、数字、下划线或连字符
+password = input, "", tag = 密码, desc = 只保存在本机；留空则沿用已保存的密码
+
+[Script]
+request if ${url} ~= /^https:\/\/auth\.(?:aliyundrive|alipan)\.com(?::443)?\/aliyunpan-cookiecloud\/?(?:\?.*)?$/ && ${request.method} == "POST" then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/aliyunpan.js", {${host}, ${uuid}, ${password}}) with requires_body=true, tag="Aliyunpan CookieCloud", timeout=30
+request if ${url} ~= /^https:\/\/auth\.(?:aliyundrive|alipan)\.com(?::443)?\/aliyunpan-cookiecloud\/?(?:\?.*)?$/ && ${request.method} == "GET" then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/aliyunpan.js", {${host}, ${uuid}, ${password}}) with tag="Aliyunpan CookieCloud", timeout=30
+response if ${url} ~= /^https:\/\/(?:auth|api)\.(?:aliyundrive|alipan)\.com(?::443)?\/(?:adrive\/)?(?:v[0-9.]+\/)?(?:account\/token|oauth\/token|token\/refresh|token\/get)\/?(?:\?.*)?$/ then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/aliyunpan.js", {${host}, ${uuid}, ${password}}) with requires_body=true, tag="Aliyunpan Token", timeout=30
+
+[Mitm]
+hostname = auth.aliyundrive.com, auth.alipan.com, api.aliyundrive.com, api.alipan.com

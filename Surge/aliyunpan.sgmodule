@@ -1,0 +1,12 @@
+#!name=阿里云盘签到 Token
+#!desc=提取本机阿里云盘登录 refresh_token，合并上传到自建 CookieCloud，支持多账号（更新于 2026-12-30 18:16）
+#!author=fansys
+#!icon=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/icon.png
+#!homepage=https://github.com/fansys/scripts/tree/main/Scripts/aliyunpan
+
+[Script]
+aliyunpan-config = type=http-request, pattern=^https://auth\.(?:aliyundrive|alipan)\.com(?::443)?/aliyunpan-cookiecloud/?(?:\?.*)?$, script-path=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/aliyunpan.js, requires-body=1, max-size=0, timeout=30
+aliyunpan-token = type=http-response, pattern=^https://(?:auth|api)\.(?:aliyundrive|alipan)\.com(?::443)?/(?:adrive/)?(?:v[0-9.]+/)?(?:account/token|oauth/token|token/refresh|token/get)/?(?:\?.*)?$, script-path=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/aliyunpan/aliyunpan.js, requires-body=1, max-size=0, timeout=30
+
+[MITM]
+hostname = %APPEND% auth.aliyundrive.com, auth.alipan.com, api.aliyundrive.com, api.alipan.com

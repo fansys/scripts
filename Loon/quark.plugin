@@ -1,0 +1,23 @@
+#!name=夸克网盘 Cookie
+#!desc=提取本机夸克网盘网页 Cookie 和 App 签到参数，合并上传到自建 CookieCloud，支持多账号
+#!author=fansys
+#!icon=https://raw.githubusercontent.com/fansys/scripts/main/Scripts/quark/icon.png
+#!homepage=https://github.com/fansys/scripts/tree/main/Scripts/quark
+#!loon_version=3.5.1(983)
+#!date=2026-12-31 12:36
+
+[Argument]
+host = input, "", tag = CookieCloud 地址, desc = http 或 https，可带端口和路径，不能是夸克域名
+uuid = input, "", tag = UUID, desc = 8 至 64 位字母、数字、下划线或连字符
+password = input, "", tag = 密码, desc = 只保存在本机；留空则沿用已保存的密码
+always = switch, false, tag = 每次都上传, desc = 默认关闭：同一登录最多每小时上传一次；开启后每次抓到请求都上传，网页会变慢，可能触发 CookieCloud 限流
+
+[Script]
+request if ${url} ~= /^https:\/\/drive-pc\.quark\.cn(?::443)?\/quark-cookiecloud\/?(?:\?.*)?$/ && ${request.method} == "POST" then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with requires_body=true, tag="Quark CookieCloud", timeout=30
+request if ${url} ~= /^https:\/\/drive-pc\.quark\.cn(?::443)?\/quark-cookiecloud\/?(?:\?.*)?$/ && ${request.method} == "GET" then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with tag="Quark CookieCloud", timeout=30
+request if ${url} ~= /^https:\/\/(?:pan|drive|drive-pc)\.quark\.cn(?::443)?\/(?:account\/info|1\/clouddrive\/)/ then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with tag="Quark Cookie", timeout=30
+request if ${url} ~= /^https:\/\/drive-m\.quark\.cn(?::443)?\/1\/clouddrive\/[^?]*\?(?:.*&)?kps=/ then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with tag="Quark Sign", timeout=30
+response if ${url} ~= /^https:\/\/coral2\.quark\.cn(?::443)?\/quark\/v2\/getLoginHistoryByUtdid/ then script("https://raw.githubusercontent.com/fansys/scripts/main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with requires_body=true, tag="Quark Login", timeout=30
+
+[Mitm]
+hostname = pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn, coral2.quark.cn
