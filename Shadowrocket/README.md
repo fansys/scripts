@@ -76,3 +76,13 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/aliyunpan.sgmodule
 ```
 
 在模块管理中添加并启用，开启 HTTPS 解密并安装、信任证书。配置请求和 token 响应引用同一公共脚本；四个阿里云盘主机通过 `%APPEND%` 追加到 MITM。
+
+## 夸克网盘
+
+配置：[quark.sgmodule](./quark.sgmodule)。凭据类型、配置页和限制见 [插件说明](../Scripts/quark/README.md)。
+
+```text
+https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/quark.sgmodule
+```
+
+在模块管理中添加并启用，开启 HTTPS 解密并安装、信任证书。四个夸克主机通过 `%APPEND%` 追加到 MITM。

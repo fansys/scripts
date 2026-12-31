@@ -12,6 +12,7 @@
 | [Rewrite_lhie1](../Scripts/Rewrite_lhie1/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/Rewrite_lhie1.sgmodule` |
 | [hongguo](../Scripts/hongguo/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/hongguo.sgmodule` |
 | [阿里云盘](../Scripts/aliyunpan/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/aliyunpan.sgmodule` |
+| [夸克网盘](../Scripts/quark/README.md) | `https://cdn.jsdelivr.net/gh/fansys/scripts@main/Surge/quark.sgmodule` |
 
 ## 使用
 

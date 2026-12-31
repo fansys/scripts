@@ -82,3 +82,13 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/aliyunpan.conf
 ```
 
 作为独立远程重写资源添加，启用重写及 HTTPS 解密并信任证书。配置页使用 `script-echo-response`，不会把表单发到阿里云盘；token 响应使用 `script-response-body`，不改写原始响应。
+
+## 夸克网盘
+
+配置：[quark.conf](./quark.conf)。凭据类型、配置页和限制见 [插件说明](../Scripts/quark/README.md)。
+
+```text
+https://cdn.jsdelivr.net/gh/fansys/scripts@main/QuantumultX/quark.conf
+```
+
+作为独立远程重写资源添加，启用重写及 HTTPS 解密并信任证书。提取凭据使用 `script-request-header`，原请求不改写；配置页使用 `script-analyze-echo-response`。

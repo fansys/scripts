@@ -82,3 +82,13 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/aliyunpan.plugin
 ```
 
 使用 Loon 3.5.1（983）或更新版本，在插件管理中添加并启用重写、脚本及 MitM，安装并信任证书。CookieCloud 地址、UUID 和密码在插件参数里填写，保存在本机，更新订阅不会清掉；留空的项沿用已保存的值。配置页的 POST 单独声明 `requires_body=true`；条件使用 `==`，没有 Loon 不支持的 `!=`。
+
+## 夸克网盘
+
+配置：[quark.plugin](./quark.plugin)。凭据类型、配置页和限制见 [插件说明](../Scripts/quark/README.md)。
+
+```text
+https://cdn.jsdelivr.net/gh/fansys/scripts@main/Loon/quark.plugin
+```
+
+使用 Loon 3.5.1（983）或更新版本，在插件管理中添加并启用脚本及 MitM，安装并信任证书。CookieCloud 地址、UUID 和密码在插件参数里填写。
