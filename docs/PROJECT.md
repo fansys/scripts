@@ -19,6 +19,7 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 | DEC-009 | active | 夸克插件“每次都上传”开关默认关闭；Loon 插件参数优先于配置页设置 | 验证时需要即时上传，常开会增加延迟并触发 CookieCloud 限流 |
 | DEC-010 | active | 夸克登录信息被动读取 `coral2.quark.cn` 登录历史响应中 `currentLogin` 项，按请求 `kps` 归属 | 无需自己发请求；接口返回脱敏手机号和昵称 |
 | DEC-011 | active | 夸克账号另按登录历史的 `account` 去重；`owner_ucid` 明确不同或一个值对应多个 `owner_ucid` 时不合并 | 用户要求；`account` 是脱敏值，可能撞号 |
+| DEC-012 | active | Raw 版订阅放在生成的 `raw` 分支，只含订阅和链接列表，脚本仍引用 `main`；GitHub Actions 在推送 `main` 后生成 | 用户要求，避免人工维护；jsDelivr 分支缓存约 12 小时 |
 
 ## 模块状态
 
@@ -29,7 +30,7 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 
 ## 当前工作
 
-completed：夸克插件账号信息（登录手机号/昵称、会员容量、备注）与按 `account` 去重已推送（全部 257 项测试通过），待实机验证（2026-12-31）。
+completed：`raw` 分支自动生成已推送（a9be109，266 项测试通过），Actions 首次运行成功，`origin/raw` 订阅可访问，未做客户端验证（2026-12-31）。
 
 ## 已知问题与限制
 
@@ -43,3 +44,4 @@ completed：夸克插件账号信息（登录手机号/昵称、会员容量、�
 
 - 移除 Clash（47af76e）、新增阿里云盘插件（7ae3da4）已推送；下一步是四客户端实机验证。
 - 夸克插件账号信息功能已推送；下一步是实机验证。
+- `raw` 分支自动生成（DEC-012）已上线；本机 SSH 推拉 GitHub 偶发超时，重试或改用 HTTPS 拉取。
