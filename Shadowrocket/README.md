@@ -85,4 +85,4 @@ https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/aliyunpan.sgmodule
 https://cdn.jsdelivr.net/gh/fansys/scripts@main/Shadowrocket/quark.sgmodule
 ```
 
-在模块管理中添加并启用，开启 HTTPS 解密并安装、信任证书。四个夸克主机通过 `%APPEND%` 追加到 MITM。
+在模块管理中添加并启用，开启 HTTPS 解密并安装、信任证书。五个夸克主机通过 `%APPEND%` 追加到 MITM。

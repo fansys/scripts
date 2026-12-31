@@ -2,7 +2,7 @@
 
 在本机提取夸克网盘的网页 Cookie 和 App 签到参数，按账号合并后上传到**你自己的** [CookieCloud](https://github.com/easychen/CookieCloud)。脚本不提供签到或转存，也不会把凭据发到脚本作者的服务器。
 
-更新时间：2026-12-31 12:16
+更新时间：2026-12-31 12:36
 
 ## 文件
 
@@ -20,9 +20,11 @@
 
 网页 Cookie 不能用于签到。只需要其中一种时，做对应的一步即可。
 
+另外会从 `coral2.quark.cn` 的登录历史响应里读取当前登录账号的脱敏手机号和昵称，用来区分账号。
+
 ## 配置
 
-1. 导入对应平台的订阅，开启 HTTPS 解密并信任证书。需要解密的主机：`pan.quark.cn`、`drive.quark.cn`、`drive-pc.quark.cn`、`drive-m.quark.cn`。
+1. 导入对应平台的订阅，开启 HTTPS 解密并信任证书。需要解密的主机：`pan.quark.cn`、`drive.quark.cn`、`drive-pc.quark.cn`、`drive-m.quark.cn`、`coral2.quark.cn`。
 2. Loon 在插件详情的参数里填写 CookieCloud 地址、UUID 和密码。留空的项沿用已保存的值。
 3. 其他平台用 Safari 打开配置页：`https://drive-pc.quark.cn/quark-cookiecloud`。地址只允许 `http` 或 `https`，可以带端口和路径前缀，不能是夸克域名。
 4. 按上表触发提取。首次提取和重新登录后会弹通知。
@@ -57,11 +59,28 @@
 {
   "version": 1,
   "accounts": [
-    { "id": "web:0123456789abcdef", "type": "web", "account_id": "账号 ID", "nickname": "昵称", "cookie": "__uid=…; __pus=…; __puus=…", "updated_at": "2026-12-31T02:00:00.000Z" },
-    { "id": "app:fedcba9876543210", "type": "app", "account_id": "账号 ID", "nickname": "昵称", "cookie": "kps=…; sign=…; vcode=…;", "updated_at": "2026-12-31T02:00:00.000Z" }
+    { "id": "web:0123456789abcdef", "type": "web", "account_id": "账号 ID", "nickname": "昵称", "login_account": "188****1111", "phone": "188****1111", "nickname_mask": "麻***果", "login_type": "UC_SMS", "login_updated_at": "2026-12-31T02:00:00.000Z", "remark": "备注", "remark_at": "2026-12-31T02:00:00.000Z", "member_type": "SUPER_VIP", "total_capacity": 6597069766656, "used_capacity": 1610612736, "member_updated_at": "2026-12-31T02:00:00.000Z", "cookie": "__uid=…; __pus=…; __puus=…", "updated_at": "2026-12-31T02:00:00.000Z" },
+    { "id": "app:fedcba9876543210", "type": "app", "account_id": "账号 ID", "nickname": "昵称", "login_account": "188****1111", "phone": "188****1111", "nickname_mask": "麻***果", "login_type": "UC_SMS", "login_updated_at": "2026-12-31T02:00:00.000Z", "remark": "备注", "remark_at": "2026-12-31T02:00:00.000Z", "member_type": "SUPER_VIP", "total_capacity": 6597069766656, "used_capacity": 1610612736, "member_updated_at": "2026-12-31T02:00:00.000Z", "cookie": "kps=…; sign=…; vcode=…;", "updated_at": "2026-12-31T02:00:00.000Z" }
   ]
 }
 ```
+
+账号信息字段：
+
+| 字段 | 来源 |
+| --- | --- |
+| `nickname` | 网页账号昵称 |
+| `login_account`、`phone`、`nickname_mask`、`login_type`、`login_updated_at` | App 登录历史里当前登录的那一项（`account`、`title`、`nicknameMask`、`loginType`），手机号和昵称是接口返回的脱敏值 |
+| `member_type`、`total_capacity`、`used_capacity`、`member_updated_at` | 会员类型（接口原值）、总容量和已用容量（字节），取不到时为空字符串或 `null` |
+| `remark`、`remark_at` | 在配置页手填的备注及其修改时间 |
+
+`account_id` 相同的 `web` 和 `app` 条目互相沿用登录信息（来自 `app`）、会员信息（来自 `web`）和备注。
+
+登录信息：App 请求 `coral2.quark.cn` 的 `/quark/v2/getLoginHistoryByUtdid` 时读取响应（不修改、不自己发这个请求），按请求里的 `kps` 归属到对应的签到账号，其他历史账号不记录。还没提取到该账号的签到参数时先缓存在本机，提取到后带上。
+
+会员信息只能用网页 Cookie 查询，随上传刷新，凭据没有变化时不更新。
+
+备注：在配置页账号列表的输入框里填写后点“保存备注”，会用作通知里的账号名称。
 
 `app` 条目的值已做过一次 URL 解码。用 [quark-auto-save](https://github.com/Cp0204/quark-auto-save) 签到时，把它接在网页 Cookie 后面即可。`account_id` 相同的 `web` 和 `app` 条目属于同一个账号；取不到时为空字符串。
 
@@ -74,8 +93,9 @@
 去重依据：
 
 1. 账号 ID：抓到新登录时，用该凭据读取网盘根目录的前 10 个条目，取 `owner_ucid`；条目分属不同用户时视为取不到。
-2. 取不到账号 ID 时（网盘为空、接口异常），网页条目按 `__uid` 区分；签到条目按 `kps` 区分。之后再抓到同一登录时补查，最多每小时一次；点“立即上传”不会补查。
-3. 一条有账号 ID、另一条没有时不按 `__uid` 合并，补查到账号 ID 后再合并。
+2. 登录账号（`login_account`）：签到条目相同即视为同一账号；它是脱敏值，两边账号 ID 明确不同时不合并，同一个值对应多个账号 ID 时不再按它合并。
+3. 两者都取不到时（网盘为空、接口异常、没读到登录历史），网页条目按 `__uid` 区分；签到条目按 `kps` 区分。之后再抓到同一登录时补查，最多每小时一次；点“立即上传”不会补查。
+4. 一条有账号 ID、另一条没有时不按 `__uid` 合并，补查到账号 ID 后再合并。
 
 删除账号会同时从本机和云端删除。仍在登录的账号下次访问时会重新出现；另一台设备还保存着该账号时，也需要在那台设备上删除。
 
@@ -84,8 +104,10 @@ CookieCloud 没有并发写保护，两台设备同时上传时后写入的一�
 ## 限制
 
 - 夸克 App 如果做了证书固定，签到参数提取不到，开启 `drive-m.quark.cn` 解密后 App 网盘还可能打不开；遇到时停用插件。
-- 取不到账号 ID 时，重新登录 App 后 `kps` 会变化，旧的签到条目需要手动删除。
+- 账号 ID 和登录账号都取不到时，重新登录 App 后 `kps` 会变化，旧的签到条目需要手动删除。
 - `owner_ucid` 和用签到参数读取目录来自推断，没有实机确认。
+- 登录历史接口的字段来自抓到的响应样例；`coral2.quark.cn` 解密后能否正常读取没有实机确认。
+- 会员接口的地址和字段取自 OpenList 的 `quark_uc` 驱动，没有实机确认。
 - 上传发生在被拦截的请求放行之前，该请求通常多等几秒，服务器很慢时最长约 24 秒。
 - 浏览器扩展随后做全量上传会覆盖整份云端数据，此时打开配置页点“立即上传”。
 - 配置页借用 `drive-pc.quark.cn` 地址。脚本没有下载到或插件被停用时，提交的表单会发到夸克服务器，提交前确认页面标题是“夸克网盘 CookieCloud”。

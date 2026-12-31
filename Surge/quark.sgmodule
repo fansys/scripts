@@ -1,5 +1,5 @@
 #!name=夸克网盘 Cookie
-#!desc=提取本机夸克网盘网页 Cookie 和 App 签到参数，合并上传到自建 CookieCloud，支持多账号（更新于 2026-12-31 12:16）
+#!desc=提取本机夸克网盘网页 Cookie 和 App 签到参数，合并上传到自建 CookieCloud，支持多账号（更新于 2026-12-31 12:36）
 #!author=fansys
 #!icon=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/icon.png
 #!homepage=https://github.com/fansys/scripts/tree/main/Scripts/quark
@@ -8,6 +8,7 @@
 quark-config = type=http-request, pattern=^https://drive-pc\.quark\.cn(?::443)?/quark-cookiecloud/?(?:\?.*)?$, script-path=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js, requires-body=1, max-size=0, timeout=30
 quark-cookie = type=http-request, pattern=^https://(?:pan|drive|drive-pc)\.quark\.cn(?::443)?/(?:account/info|1/clouddrive/), script-path=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js, requires-body=0, max-size=0, timeout=30
 quark-sign = type=http-request, pattern=^https://drive-m\.quark\.cn(?::443)?/1/clouddrive/[^?]*\?(?:.*&)?kps=, script-path=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js, requires-body=0, max-size=0, timeout=30
+quark-login = type=http-response, pattern=^https://coral2\.quark\.cn(?::443)?/quark/v2/getLoginHistoryByUtdid, script-path=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js, requires-body=1, max-size=0, timeout=30
 
 [MITM]
-hostname = %APPEND% pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn
+hostname = %APPEND% pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn, coral2.quark.cn

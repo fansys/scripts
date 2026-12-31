@@ -1,5 +1,5 @@
 /*
- * Last updated: 2026-12-31 12:16
+ * Last updated: 2026-12-31 12:36
  * Capture Quark Drive web cookies and app sign-in parameters from the signed-in
  * device and merge them into the user's own CookieCloud.
  * Quantumult X, Loon, Shadowrocket and Surge.
@@ -22,10 +22,15 @@
   var REFRESH_INTERVAL = 3600000;
   var RETRY_INTERVAL = 600000;
   var SESSION_LIMIT = 5;
+  var REMARK_LIMIT = 40;
+  // 夸克 App 的登录历史按请求里的 kps 归属，只缓存最近几个。
+  var LOGIN_KEY = "quark.cookiecloud.logins";
+  var LOGIN_LIMIT = 10;
   var DOMAIN = ".quark.cn";
   var STORAGE_DOMAIN = "pan.quark.cn";
   var AUTH_COOKIES = ["__pus", "__puus", "__uid", "__kp", "__kps", "__ktd"];
   var NICKNAME_URL = "https://pan.quark.cn/account/info?fr=pc&platform=pc";
+  var MEMBER_URL = "https://drive-pc.quark.cn/1/clouddrive/member?pr=ucpro&fr=pc&fetch_subscribe=false&_ch=home&fetch_identity=false";
   // 根目录列表项的 owner_ucid 即账号 ID；两个地址分别配网页 Cookie 和 App 签到参数。
   var LIST_QUERY = "pdir_fid=0&_page=1&_size=10";
   var WEB_LIST_URL = "https://drive-pc.quark.cn/1/clouddrive/file/sort?pr=ucpro&fr=pc&" + LIST_QUERY;
@@ -34,6 +39,8 @@
   var WEB_PATTERN = "^https://(?:pan|drive|drive-pc)\\.quark\\.cn(?::443)?/(?:account/info|1/clouddrive/)";
   var APP_PATTERN = "^https://drive-m\\.quark\\.cn(?::443)?/1/clouddrive/[^?]*\\?(?:.*&)?kps=";
   var CONFIG_PATTERN = "^https://drive-pc\\.quark\\.cn(?::443)?/quark-cookiecloud/?(?:\\?.*)?$";
+  var LOGIN_PATTERN = "^https://coral2\\.quark\\.cn(?::443)?/quark/v2/getLoginHistoryByUtdid";
+  var LOGIN_RE = new RegExp(LOGIN_PATTERN, "i");
   var WEB_RE = new RegExp(WEB_PATTERN);
   var APP_RE = new RegExp(APP_PATTERN);
   var CONFIG_RE = new RegExp(CONFIG_PATTERN);
@@ -500,18 +507,27 @@
 
   function sessionId(type, primary) { return idFrom(type, "session:" + primary); }
 
-  // 账号 ID 优先用 ucid，取不到时退回 __uid，再退回登录凭据。
+  function loginKey(account) { return idFrom(account.type, "account:" + account.login.account); }
+
+  // weak 删除标记只匹配缺 ucid 的云端记录，避免脱敏号相同的另一个账号被删掉。
+  function weakLoginKey(account) { return idFrom(account.type, "removed-account:" + account.login.account); }
+
+  // 账号 ID 优先用 ucid，取不到时依次退回登录账号、__uid、登录凭据。
   function accountId(account) {
     if (account.ucid) return idFrom(account.type, "ucid:" + account.ucid);
+    if (account.login) return loginKey(account);
     if (account.uid) return idFrom(account.type, "uid:" + account.uid);
     return sessionId(account.type, account.primary);
   }
 
-  // 任一边有 ucid 时只认 ucid；两边都缺时才按 __uid，避免把另一个账号并进来。
-  function sameAccount(a, b) {
+  // 两个不同的 ucid 一定不是同一账号（登录账号是脱敏值，可能撞上）；否则按登录账号合并。
+  // 任一边有 ucid 时不按 __uid；两边都缺时才按 __uid，避免把另一个账号并进来。
+  function sameAccount(a, b, ambiguous) {
     if (a.type !== b.type) return false;
     if (a.sessions.some(function (session) { return b.sessions.indexOf(session) >= 0; })) return true;
-    if (a.ucid || b.ucid) return a.ucid === b.ucid;
+    if (a.ucid && b.ucid) return a.ucid === b.ucid;
+    if (a.login && b.login && a.login.account === b.login.account && !ambiguous[loginKey(a)]) return true;
+    if (a.ucid || b.ucid) return false;
     return !!a.uid && a.uid === b.uid;
   }
 
@@ -520,8 +536,20 @@
 
   function weakUidKey(account) { return idFrom(account.type, "removed-uid:" + account.uid); }
 
+  // 会员和登录信息按各自的查询时间取较新的一份。
+  function newest(first, second) {
+    if (!first || !second) return first || second || null;
+    return String(first.at || "") >= String(second.at || "") ? first : second;
+  }
+
   function joinAccounts(newer, older) {
+    // 备注按自己的修改时间取舍，清空也算一次修改。
+    var noted = String(newer.remarkAt || "") >= String(older.remarkAt || "") ? newer : older;
     return Object.assign({}, older, newer, {
+      remark: noted.remark || "",
+      remarkAt: noted.remarkAt || "",
+      member: newest(newer.member, older.member),
+      login: newest(newer.login, older.login),
       ucid: newer.ucid || older.ucid,
       uid: newer.uid || older.uid,
       nickname: newer.nickname || older.nickname || "",
@@ -532,16 +560,29 @@
     });
   }
 
+  // 同一个脱敏登录账号对应了多个 ucid 时，无法判断缺 ucid 的记录属于谁。
+  function ambiguousLogins(list) {
+    var owners = {}, out = {};
+    list.forEach(function (account) {
+      if (!account.login || !account.ucid) return;
+      var key = loginKey(account);
+      if (owners[key] && owners[key] !== account.ucid) out[key] = true;
+      owners[key] = account.ucid;
+    });
+    return out;
+  }
+
   // 同一账号的多条记录合并为一条，凭据取最新的；时间相同时以列表靠后的为准。
   function collapse(list) {
     var groups = [];
+    var ambiguous = ambiguousLogins(list);
     list.slice().sort(function (a, b) {
       var left = String(a.updatedAt || ""), right = String(b.updatedAt || "");
       return left === right ? 0 : (left < right ? -1 : 1);
     }).forEach(function (account) {
       var merged = account;
       groups = groups.filter(function (group) {
-        if (!sameAccount(merged, group)) return true;
+        if (!sameAccount(merged, group, ambiguous)) return true;
         merged = joinAccounts(merged, group);
         return false;
       }).concat([merged]);
@@ -569,12 +610,11 @@
     return hydrate({ type: "web", cookie: mergeCookie("", cookie) });
   }
 
-  // 签到参数在 App 请求的 URL 里，解码一次后保存，使用方按普通参数编码即可。
-  function extractApp(url) {
+  function queryParams(url) {
     var text = String(url || "");
     var start = text.indexOf("?");
-    if (start < 0) return null;
     var params = {};
+    if (start < 0) return params;
     text.slice(start + 1).split("#")[0].split("&").forEach(function (part) {
       var index = part.indexOf("=");
       if (index < 0) return;
@@ -582,6 +622,45 @@
       try { value = decodeURIComponent(value); } catch (error) {}
       params[part.slice(0, index)] = value;
     });
+    return params;
+  }
+
+  function loginInfo(account, phone, nickname, type, at) {
+    var id = cleanLabel(account, 64);
+    if (!id) return null;
+    return { account: id, phone: cleanLabel(phone, 32), nickname: cleanLabel(nickname, 64), type: cleanLabel(type, 32), at: cleanLabel(at, 32) };
+  }
+
+  function sameLoginInfo(first, second) {
+    return !!first && !!second && ["account", "phone", "nickname", "type"].every(function (name) { return first[name] === second[name]; });
+  }
+
+  // 登录历史里只取当前登录的那一项；请求 URL 里的 kps 说明它属于哪个 App 账号。
+  function extractLogin(url, body) {
+    var kps = queryParams(url).kps;
+    if (!kps) return null;
+    var current;
+    try {
+      current = JSON.parse(body).data.loginInfoList.filter(function (item) { return item && item.currentLogin === true; })[0];
+    } catch (error) { return null; }
+    var info = current ? loginInfo(current.account, current.title, current.nicknameMask, current.loginType, new Date().toISOString()) : null;
+    return info ? { session: md5Hex(kps), info: info } : null;
+  }
+
+  function readLogins() { return Object.assign({}, plainObject(readJson(LOGIN_KEY))); }
+
+  function saveLogin(session, info) {
+    var logins = readLogins();
+    logins[session] = info;
+    var kept = {};
+    Object.keys(logins).sort(function (a, b) { return String(logins[b].at).localeCompare(String(logins[a].at)); })
+      .slice(0, LOGIN_LIMIT).forEach(function (key) { kept[key] = logins[key]; });
+    storageWrite(LOGIN_KEY, JSON.stringify(kept));
+  }
+
+  // 签到参数在 App 请求的 URL 里，解码一次后保存，使用方按普通参数编码即可。
+  function extractApp(url) {
+    var params = queryParams(url);
     var valid = ["kps", "sign", "vcode"].every(function (name) {
       return /^[A-Za-z0-9+\/=%._~-]{1,4096}$/.test(params[name] || "");
     });
@@ -638,16 +717,23 @@
     var text = sameLogin ? mergeCookie(previous.cookie, captured.cookie) : captured.cookie;
     if (!validCredential(text)) text = captured.cookie;
     var changed = !previous || previous.cookie !== text || removed[sessionId(captured.type, captured.primary)] !== undefined;
+    var login = captured.type === "app" ? newest(readLogins()[captured.primary], previous && previous.login) : null;
     var account = Object.assign({}, previous, captured, {
+      login: login,
       id: id, cookie: text,
       uid: captured.uid || (previous ? previous.uid : ""),
       ucid: previous ? previous.ucid : "",
       nickname: previous ? previous.nickname || "" : "",
+      member: previous ? previous.member || null : null,
       sessions: unique([captured.primary].concat(previous ? previous.sessions : [])),
       updatedAt: changed ? new Date().toISOString() : previous.updatedAt
     });
     delete removed[sessionId(captured.type, captured.primary)];
     delete removed[accountId(account)];
+    if (account.login) {
+      delete removed[loginKey(account)];
+      delete removed[weakLoginKey(account)];
+    }
     if (account.uid) {
       delete removed[uidKey(account)];
       delete removed[weakUidKey(account)];
@@ -657,23 +743,24 @@
     return { id: id, state: { accounts: accounts, removed: removed }, changed: changed };
   }
 
-  // 写回查到的账号 ID 和昵称，并合并同一账号的记录；返回合并后的键。
+  // 写回查到的账号 ID、昵称和会员信息，并合并同一账号的记录；返回合并后的键。
   function applyProfile(account, profile) {
     var state = readState();
     var id = findSession(state.accounts, account.type, account.primary);
     if (!id) return "";
     var current = state.accounts[id];
-    var found = !!profile.ucid && profile.ucid !== current.ucid;
+    var found = (!!profile.ucid && profile.ucid !== current.ucid) || (!!profile.member && !current.member);
     state.accounts[id] = Object.assign({}, current, {
       ucid: profile.ucid || current.ucid,
-      nickname: profile.nickname || current.nickname || ""
+      nickname: profile.nickname || current.nickname || "",
+      member: profile.member || current.member || null
     });
     // 时间相同时刚抓到的这条排在最后，以它的凭据为准。
     var others = Object.keys(state.accounts).filter(function (key) { return key !== id; });
     var accounts = collapse(others.concat(id).map(function (key) { return state.accounts[key]; }));
     var merged = findSession(accounts, account.type, account.primary);
     delete state.removed[merged];
-    // 新查到的账号 ID 要补到云端；清掉已传标记，这次上传失败时之后还会重试。
+    // 新查到的账号 ID 和会员信息要补到云端；清掉已传标记，这次上传失败时之后还会重试。
     if (found && merged) delete accounts[merged].syncedHash;
     writeState({ accounts: accounts, removed: state.removed });
     return merged;
@@ -712,8 +799,58 @@
     return named ? accounts[named].nickname : "";
   }
 
+  // 本条加上同一账号 ID 的其他凭据。
+  function relatives(account, accounts) {
+    return [account].concat(Object.keys(accounts).map(function (id) { return accounts[id]; })
+      .filter(function (other) { return account.ucid && other.ucid === account.ucid; }));
+  }
+
+  // 备注取最后一次修改的那条，清空也算修改。
+  function noteOf(account, accounts) {
+    var note = relatives(account, accounts).reduce(function (latest, other) {
+      return String(other.remarkAt || "") > String(latest.remarkAt || "") ? other : latest;
+    }, account);
+    return { remark: note.remark || "", remarkAt: note.remarkAt || "" };
+  }
+
+  // 会员信息只能用网页 Cookie 查，登录信息只能从 App 读到，两种条目互相沿用。
+  function sharedOf(account, accounts, type, field) {
+    return relatives(account, accounts).reduce(function (found, other) {
+      return other.type === type ? newest(found, other[field]) : found;
+    }, null);
+  }
+
+  function memberOf(account, accounts) { return sharedOf(account, accounts, "web", "member"); }
+
+  function loginOf(account, accounts) { return sharedOf(account, accounts, "app", "login"); }
+
+  function capacity(value) {
+    return typeof value === "number" && isFinite(value) && value >= 0 ? value : null;
+  }
+
+  function memberInfo(type, total, used, at) {
+    var info = { type: cleanLabel(type, 32), total: capacity(total), used: capacity(used), at: cleanLabel(at, 32) };
+    return info.type || info.total !== null || info.used !== null ? info : null;
+  }
+
+  function formatSize(bytes) {
+    var units = ["B", "KB", "MB", "GB", "TB", "PB"];
+    var value = bytes, index = 0;
+    while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+    return Math.round(value * 10) / 10 + " " + units[index];
+  }
+
+  function memberText(member) {
+    if (!member) return "";
+    var parts = member.type ? [member.type] : [];
+    if (member.used !== null && member.total !== null) parts.push("已用 " + formatSize(member.used) + " / " + formatSize(member.total));
+    return parts.join(" · ");
+  }
+
   function accountLabel(account, accounts) {
-    return nicknameOf(account, accounts) || (account.type === "app" ? "App 账号" : "网页账号");
+    var login = loginOf(account, accounts) || {};
+    return noteOf(account, accounts).remark || nicknameOf(account, accounts) || login.phone || login.nickname ||
+      (account.type === "app" ? "App 账号" : "网页账号");
   }
 
   function typeLabel(type) { return type === "app" ? "签到参数" : "网页 Cookie"; }
@@ -722,8 +859,16 @@
     return {
       version: 1,
       accounts: orderedAccounts(accounts).map(function (account) {
+        var member = memberOf(account, accounts) || {};
+        var login = loginOf(account, accounts) || {};
+        var note = noteOf(account, accounts);
         return {
           id: account.id, type: account.type, account_id: account.ucid || "", nickname: nicknameOf(account, accounts),
+          remark: note.remark, remark_at: note.remarkAt,
+          login_account: login.account || "", phone: login.phone || "", nickname_mask: login.nickname || "",
+          login_type: login.type || "", login_updated_at: login.at || "",
+          member_type: member.type || "", total_capacity: capacity(member.total), used_capacity: capacity(member.used),
+          member_updated_at: member.at || "",
           cookie: account.cookie, updated_at: account.updatedAt || ""
         };
       })
@@ -751,7 +896,10 @@
         if (!item || (item.type !== "web" && item.type !== "app") || !validCredential(item.cookie)) return;
         var account = hydrate({
           type: item.type, cookie: item.cookie, nickname: cleanLabel(item.nickname, 64),
-          ucid: UCID_PATTERN.test(item.account_id || "") ? item.account_id : "", updatedAt: cleanLabel(item.updated_at, 32)
+          ucid: UCID_PATTERN.test(item.account_id || "") ? item.account_id : "", updatedAt: cleanLabel(item.updated_at, 32),
+          remark: cleanLabel(item.remark, REMARK_LIMIT), remarkAt: cleanLabel(item.remark_at, 32),
+          member: item.type === "web" ? memberInfo(item.member_type, item.total_capacity, item.used_capacity, item.member_updated_at) : null,
+          login: item.type === "app" ? loginInfo(item.login_account, item.phone, item.nickname_mask, item.login_type, item.login_updated_at) : null
         });
         found.push(Object.assign(account, { id: accountId(account) }));
       });
@@ -764,6 +912,7 @@
     var kept = cloudAccounts(payload).filter(function (item) {
       var keys = [item.id, sessionId(item.type, item.primary)];
       if (item.uid) keys.push(item.ucid ? uidKey(item) : weakUidKey(item));
+      if (item.login) keys.push(item.ucid ? loginKey(item) : weakLoginKey(item));
       return !keys.some(function (key) { return removed[key] && item.updatedAt <= removed[key]; });
     });
     return collapse(kept.concat(Object.keys(accounts).map(function (id) { return accounts[id]; })));
@@ -864,6 +1013,29 @@
     });
   }
 
+  // 会员类型和容量仅供辨认账号，取不到时照常上传。
+  function fetchMember(account, wanted, callback) {
+    if (!wanted || account.type !== "web") { callback(null); return; }
+    var options = { method: "GET", url: MEMBER_URL, headers: { Cookie: account.cookie, Referer: "https://pan.quark.cn/" }, timeout: NICKNAME_TIMEOUT };
+    httpRequest(options, function (error, status, text) {
+      var member = null;
+      try {
+        var data = JSON.parse(text).data;
+        member = memberInfo(data.member_type, data.total_capacity, data.use_capacity, new Date().toISOString());
+      } catch (parseError) {}
+      callback(error ? null : member);
+    });
+  }
+
+  // 昵称和会员信息并行查询，不增加脚本总耗时。
+  function fetchProfile(account, wantNickname, wantMember, callback) {
+    var profile = {};
+    var pending = 2;
+    function done() { if (--pending === 0) callback(profile); }
+    fetchNickname(account, wantNickname, function (nickname) { profile.nickname = nickname; done(); });
+    fetchMember(account, wantMember, function (member) { profile.member = member; done(); });
+  }
+
   // 只有 404 表示云端还没有数据；其他无法识别的响应一律停止，避免整份覆盖。
   function parseCloud(config, status, text) {
     var code = Number(status);
@@ -891,7 +1063,7 @@
 
   function uploadAccounts(config, callback) {
     var snapshot = readState();
-    function fail(error) { callback(error, 0, snapshot); }
+    function fail(error) { callback(error, 0, snapshot, {}); }
     httpRequest({ method: "GET", url: config.host + "/get/" + encodeURIComponent(config.uuid) }, function (error, status, text) {
       if (error) { fail(asError(error)); return; }
       var cloud;
@@ -901,10 +1073,10 @@
         fail(new Error(/未覆盖|已停止上传|格式无效/.test(readMessage) ? readMessage : "已有数据无法解密，未覆盖 CookieCloud"));
         return;
       }
-      var body, count;
+      var body, count, merged;
       try {
         snapshot = readState();
-        var merged = mergeAccounts(cloud.payload, snapshot.accounts, snapshot.removed);
+        merged = mergeAccounts(cloud.payload, snapshot.accounts, snapshot.removed);
         count = Object.keys(merged).length;
         var plain = JSON.stringify(buildPayload(cloud.payload, merged));
         if (plain.length > BODY_LIMIT) { fail(new Error("合并后的 CookieCloud 数据过大，已停止上传")); return; }
@@ -920,7 +1092,7 @@
         var result = null;
         try { result = JSON.parse(postText); } catch (parseError) { result = null; }
         var plainDone = String(postText || "").trim() === "done";
-        if (code >= 200 && code < 300 && ((result && result.action === "done") || plainDone)) callback(null, count, snapshot);
+        if (code >= 200 && code < 300 && ((result && result.action === "done") || plainDone)) callback(null, count, snapshot, merged);
         else if (result || plainDone) fail(new Error("上传被拒绝（HTTP " + code + "）"));
         else fail(new Error("上传响应无效（HTTP " + code + "）"));
       });
@@ -928,7 +1100,8 @@
   }
 
   // 记下实际传上去的那份；上传期间 Cookie 有变化时哈希不同，按节流规则再传。
-  function settleUpload(config, snapshot) {
+  // 另一台设备上改过的备注随这次上传写回本机，之后能在配置页看到和清空。
+  function settleUpload(config, snapshot, uploaded) {
     var state = readState();
     var now = Date.now();
     Object.keys(snapshot.accounts).forEach(function (key) {
@@ -936,7 +1109,9 @@
       var id = findSession(state.accounts, sent.type, sent.primary);
       if (!id) return;
       var account = state.accounts[id];
-      state.accounts[id] = Object.assign({}, account, {
+      var match = uploaded[findSession(uploaded, sent.type, sent.primary)];
+      var note = match ? noteOf(match, uploaded) : null;
+      state.accounts[id] = Object.assign({}, account, note && note.remarkAt > String(account.remarkAt || "") ? note : null, {
         syncedHash: uploadMark(config, sent.cookie),
         synced: remember(account.synced, uploadMark(config, sent.primary), now)
       });
@@ -983,9 +1158,16 @@
   function renderPage(options) {
     var config = options.config;
     var rows = orderedAccounts(options.accounts).map(function (account) {
-      return "<tr><td>" + escapeHtml(accountLabel(account, options.accounts)) + "</td><td>" + typeLabel(account.type) +
+      var idField = "<input type=\"hidden\" name=\"account\" value=\"" + escapeHtml(account.id) + "\">";
+      var login = loginOf(account, options.accounts) || {};
+      var details = [login.phone, memberText(memberOf(account, options.accounts))].filter(Boolean).join(" · ");
+      var name = nicknameOf(account, options.accounts) || login.nickname || (account.type === "app" ? "App 账号" : "网页账号");
+      var remark = idField + "<input name=\"remark\" maxlength=\"" + REMARK_LIMIT + "\" placeholder=\"备注：手机号或账号名\" value=\"" +
+        escapeHtml(noteOf(account, options.accounts).remark) + "\">";
+      return "<tr><td>" + escapeHtml(name) + (details ? "<br><small>" + escapeHtml(details) + "</small>" : "") +
+        hiddenForm(options.csrf, "remark", "保存备注", remark) + "</td><td>" + typeLabel(account.type) +
         "</td><td>" + escapeHtml(mask(account)) + "</td><td>" + (account.syncedHash === uploadMark(config, account.cookie) ? "已上传" : "未上传") +
-        "</td><td>" + hiddenForm(options.csrf, "delete", "删除", "<input type=\"hidden\" name=\"account\" value=\"" + escapeHtml(account.id) + "\">") + "</td></tr>";
+        "</td><td>" + hiddenForm(options.csrf, "delete", "删除", idField) + "</td></tr>";
     }).join("");
     var status = options.status && options.status.message ? "<p class=\"" + (options.status.ok ? "ok" : "err") + "\">" +
       escapeHtml(options.status.message) + "</p>" : "";
@@ -1042,9 +1224,9 @@
   }
 
   function syncAndShow(config, success) {
-    uploadAccounts(config, function (error, count, snapshot) {
+    uploadAccounts(config, function (error, count, snapshot, uploaded) {
       try {
-        if (!error) settleUpload(config, snapshot);
+        if (!error) settleUpload(config, snapshot, uploaded);
         var message = error ? error.message : success(count);
         writeStatus(!error, message); notify(message);
         showPage("");
@@ -1059,12 +1241,28 @@
     var deletedAt = new Date().toISOString();
     var keys = [id, accountId(account)].concat(account.sessions.map(function (session) { return sessionId(account.type, session); }));
     if (account.ucid && account.uid) keys.push(weakUidKey(account));
+    if (account.login && account.ucid) keys.push(weakLoginKey(account));
     keys.forEach(function (key) { state.removed[key] = deletedAt; });
     delete state.accounts[id];
     if (!writeState(state)) { showPage("本地账号删除失败"); return; }
     var config = readConfig();
     if (!config) { writeStatus(true, "已在本地删除账号"); showPage(""); return; }
     syncAndShow(config, function () { return "已删除并同步到 CookieCloud"; });
+  }
+
+  function setRemark(id, text) {
+    var state = readState();
+    if (!Object.prototype.hasOwnProperty.call(state.accounts, id)) { showPage("账号不存在"); return; }
+    var remark = cleanLabel(text, REMARK_LIMIT);
+    // 没改内容就保存时不记时间，避免空输入框盖掉另一台设备填的备注。
+    if (remark === noteOf(state.accounts[id], state.accounts).remark) { showPage("备注没有变化"); return; }
+    var next = Object.assign({}, state.accounts[id], { remark: remark, remarkAt: new Date().toISOString() });
+    delete next.syncedHash;
+    state.accounts[id] = next;
+    if (!writeState(state)) { showPage("备注保存失败"); return; }
+    var config = readConfig();
+    if (!config) { writeStatus(true, "已在本地保存备注"); showPage(""); return; }
+    syncAndShow(config, function () { return "备注已保存并上传"; });
   }
 
   function syncAccounts() {
@@ -1085,6 +1283,7 @@
     if (!form.csrf || form.csrf !== csrfToken()) { showPage("配置未保存：请刷新页面后重新提交"); return; }
     if (form.action === "delete") { deleteAccount(form.account || ""); return; }
     if (form.action === "sync") { syncAccounts(); return; }
+    if (form.action === "remark") { setRemark(form.account || "", form.remark || ""); return; }
     if (form.action === "mode") {
       showPage(storageWrite(ALWAYS_KEY, form.always === "1" ? "1" : "0") ? "" : "上传方式保存失败");
       return;
@@ -1122,7 +1321,7 @@
     var account = accounts[id];
     if (!account) { complete({}); return; }
     var label = "「" + accountLabel(account, accounts) + "」" + typeLabel(account.type);
-    uploadAccounts(config, function (error, count, snapshot) {
+    uploadAccounts(config, function (error, count, snapshot, uploaded) {
       try {
         if (error) {
           writeStatus(false, error.message);
@@ -1130,7 +1329,7 @@
         }
         else {
           var announce = firstSuccess(config, login);
-          settleUpload(config, snapshot);
+          settleUpload(config, snapshot, uploaded);
           writeStatus(true, "已上传，云端共 " + count + " 项");
           if (announce) notify("已上传" + label + "，云端共 " + count + " 项");
         }
@@ -1150,8 +1349,9 @@
     var always = !!config && alwaysUpload();
     var routine = uploadDue(account, config, now);
     var due = always || routine;
-    // 缺账号 ID 时单独按节流补查，已上传过的凭据也能补上。
-    var lookup = !account.ucid && !within(account.looked, session, now, REFRESH_INTERVAL);
+    // 缺账号 ID 或会员信息时单独按节流补查，已上传过的凭据也能补上。
+    var missing = !account.ucid || (account.type === "web" && !account.member);
+    var lookup = missing && !within(account.looked, session, now, REFRESH_INTERVAL);
     if (!due && !result.changed && !lookup) { complete({}); return; }
     // 发请求前先记下尝试时间，同一页面的并发请求不会重复查询和上传。
     var times = {};
@@ -1160,12 +1360,12 @@
     result.state.accounts[id] = Object.assign({}, account, times);
     if (!writeState(result.state)) { notify("凭据已提取，但本地保存失败"); complete({}); return; }
     if (!due && !lookup) { complete({}); return; }
-    fetchUcid(account, lookup, function (ucid) {
-      if (!due && !ucid) { complete({}); return; }
-      // 昵称查询仍按默认节流，取不到昵称时不会每个请求都查。
-      fetchNickname(account, routine || !!ucid, function (nickname) {
+    fetchUcid(account, lookup && !account.ucid, function (ucid) {
+      // 昵称和会员信息仍按默认节流，取不到时不会每个请求都查。
+      fetchProfile(account, routine || !!ucid, routine || (lookup && !account.member), function (profile) {
+        if (!due && !ucid && !(profile.member && !account.member)) { complete({}); return; }
         try {
-          var merged = applyProfile(account, { ucid: ucid, nickname: nickname });
+          var merged = applyProfile(account, { ucid: ucid, nickname: profile.nickname, member: profile.member });
           if (config) { uploadCaptured(config, merged, captured); return; }
           writeStatus(false, "已在本地保存账号，尚未配置 CookieCloud");
           notify("已保存" + typeLabel(captured.type) + "，请先打开配置页填写 CookieCloud");
@@ -1173,6 +1373,37 @@
         } catch (error) { complete({}); }
       });
     });
+  }
+
+  // 登录信息写到对应的 App 账号上；账号还没抓到时先缓存，抓到签到参数时带上。
+  function handleLogin(captured) {
+    if (!captured) { complete({}); return; }
+    var cached = readLogins()[captured.session];
+    var info = sameLoginInfo(cached, captured.info) ? cached : captured.info;
+    if (info !== cached) saveLogin(captured.session, info);
+    var state = readState();
+    var id = findSession(state.accounts, "app", captured.session);
+    if (!id) { complete({}); return; }
+    var account = state.accounts[id];
+    var changed = !sameLoginInfo(account.login, info);
+    var config = readConfig();
+    var now = Date.now();
+    var due = !!config && (alwaysUpload() || changed || uploadDue(account, config, now));
+    if (!changed && !due) { complete({}); return; }
+    var next = Object.assign({}, account, { login: info });
+    if (due) next.attempted = remember(account.attempted, uploadMark(config, account.primary), now);
+    var others = Object.keys(state.accounts).filter(function (key) { return key !== id; }).map(function (key) { return state.accounts[key]; });
+    var accounts = collapse(others.concat(next));
+    var merged = findSession(accounts, "app", captured.session);
+    if (!merged) { complete({}); return; }
+    if (changed) delete accounts[merged].syncedHash;
+    delete state.removed[merged];
+    delete state.removed[loginKey(next)];
+    delete state.removed[weakLoginKey(next)];
+    if (!writeState({ accounts: accounts, removed: state.removed })) { notify("登录信息已读取，但本地保存失败"); complete({}); return; }
+    // App 重新登录后可能仍用旧 kps 请求登录历史，按合并后账号的当前登录判断是否提醒过。
+    if (due) uploadCaptured(config, merged, accounts[merged]);
+    else complete({});
   }
 
   function headerValue(headers, name) {
@@ -1239,6 +1470,7 @@
     try {
       applyArgument();
       if (isConfig) handleConfig(request);
+      else if (LOGIN_RE.test(target)) handleLogin(extractLogin(url, typeof $response === "object" && $response ? $response.body : ""));
       else if (WEB_RE.test(target)) handleCapture(extractWeb(headerValue(request.headers, "cookie")));
       else if (APP_RE.test(target)) handleCapture(extractApp(url));
       else complete({});
@@ -1249,7 +1481,7 @@
   }
 
   var api = {
-    WEB_PATTERN: WEB_PATTERN, APP_PATTERN: APP_PATTERN, CONFIG_PATTERN: CONFIG_PATTERN,
+    WEB_PATTERN: WEB_PATTERN, APP_PATTERN: APP_PATTERN, CONFIG_PATTERN: CONFIG_PATTERN, LOGIN_PATTERN: LOGIN_PATTERN,
     encryptCookieCloud: encryptCookieCloud, decryptCookieCloud: decryptCookieCloud,
     extractWeb: extractWeb, extractApp: extractApp, buildPayload: buildPayload, normalizeHost: normalizeHost
   };

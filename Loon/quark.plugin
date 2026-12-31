@@ -4,7 +4,7 @@
 #!icon=https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/icon.png
 #!homepage=https://github.com/fansys/scripts/tree/main/Scripts/quark
 #!loon_version=3.5.1(983)
-#!date=2026-12-31 12:16
+#!date=2026-12-31 12:36
 
 [Argument]
 host = input, "", tag = CookieCloud 地址, desc = http 或 https，可带端口和路径，不能是夸克域名
@@ -17,6 +17,7 @@ request if ${url} ~= /^https:\/\/drive-pc\.quark\.cn(?::443)?\/quark-cookiecloud
 request if ${url} ~= /^https:\/\/drive-pc\.quark\.cn(?::443)?\/quark-cookiecloud\/?(?:\?.*)?$/ && ${request.method} == "GET" then script("https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with tag="Quark CookieCloud", timeout=30
 request if ${url} ~= /^https:\/\/(?:pan|drive|drive-pc)\.quark\.cn(?::443)?\/(?:account\/info|1\/clouddrive\/)/ then script("https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with tag="Quark Cookie", timeout=30
 request if ${url} ~= /^https:\/\/drive-m\.quark\.cn(?::443)?\/1\/clouddrive\/[^?]*\?(?:.*&)?kps=/ then script("https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with tag="Quark Sign", timeout=30
+response if ${url} ~= /^https:\/\/coral2\.quark\.cn(?::443)?\/quark\/v2\/getLoginHistoryByUtdid/ then script("https://cdn.jsdelivr.net/gh/fansys/scripts@main/Scripts/quark/quark.js", {${host}, ${uuid}, ${password}, ${always}}) with requires_body=true, tag="Quark Login", timeout=30
 
 [Mitm]
-hostname = pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn
+hostname = pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn, coral2.quark.cn

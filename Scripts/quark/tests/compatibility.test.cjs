@@ -59,6 +59,7 @@ async function run(platform, request, options = {}) {
   const http = options.http || ((opts, callback) => callback(new Error(`unexpected ${opts.url}`)));
   const context = {
     $request: request,
+    $response: options.response,
     $argument: options.argument,
     $done(value) { result = JSON.parse(JSON.stringify(value)); },
     setTimeout(handler, delay) { timers.push(delay); return timers.length; },
@@ -98,6 +99,10 @@ function cloud(state = {}) {
     if (opts.url.includes("/1/clouddrive/file/sort")) {
       const ucid = state.ucid && state.ucid(opts);
       return reply(200, JSON.stringify({ data: { list: ucid ? [{ fid: "f1", owner_ucid: ucid }] : [] } }));
+    }
+    if (opts.url.includes("/1/clouddrive/member")) {
+      const member = typeof state.member === "function" ? state.member(opts) : state.member;
+      return reply(200, JSON.stringify({ data: member || {} }));
     }
     if (opts.url === `${host}/get/${uuid}`) {
       if (state.status) return reply(state.status, state.body == null ? "" : state.body);
@@ -159,7 +164,7 @@ test("subscriptions share the main script, matchers, hosts and timestamp", () =>
     Shadowrocket: read("Shadowrocket/quark.sgmodule"), Surge: read("Surge/quark.sgmodule")
   };
   const stamp = /Last updated: (\d{4}-\d{2}-\d{2} \d{2}:\d{2})/.exec(code)[1];
-  const hosts = "pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn";
+  const hosts = "pan.quark.cn, drive.quark.cn, drive-pc.quark.cn, drive-m.quark.cn, coral2.quark.cn";
   for (const [platform, text] of Object.entries(files)) {
     assert.ok(text.includes(stamp), platform);
     assert.ok(text.includes(scriptUrl), platform);
@@ -167,16 +172,21 @@ test("subscriptions share the main script, matchers, hosts and timestamp", () =>
     assert.ok(text.includes("Scripts/quark/icon.png"), platform);
   }
   assert.ok(files.Loon.includes("always = switch, false,"));
-  assert.equal(files.Loon.split("{${host}, ${uuid}, ${password}, ${always}}").length - 1, 4);
+  assert.equal(files.Loon.split("{${host}, ${uuid}, ${password}, ${always}}").length - 1, 5);
   const literal = pattern => pattern.replace(/\//g, "\\/");
-  for (const pattern of [api.WEB_PATTERN, api.APP_PATTERN, api.CONFIG_PATTERN]) {
+  for (const pattern of [api.WEB_PATTERN, api.APP_PATTERN, api.CONFIG_PATTERN, api.LOGIN_PATTERN]) {
     assert.ok(files.Loon.includes(`/${literal(pattern)}/`));
     for (const platform of ["QuantumultX", "Shadowrocket", "Surge"]) assert.ok(files[platform].includes(pattern), platform);
   }
   assert.ok(files.QuantumultX.includes(`${api.WEB_PATTERN} url script-request-header ${scriptUrl}`));
   assert.ok(files.QuantumultX.includes(`${api.APP_PATTERN} url script-request-header ${scriptUrl}`));
   assert.ok(files.QuantumultX.includes(`${api.CONFIG_PATTERN} url script-analyze-echo-response ${scriptUrl}`));
-  for (const platform of ["Shadowrocket", "Surge"]) assert.equal((files[platform].match(/type=http-request/g) || []).length, 3);
+  for (const platform of ["Shadowrocket", "Surge"]) {
+    assert.equal((files[platform].match(/type=http-request/g) || []).length, 3);
+    assert.ok(files[platform].includes(`type=http-response, pattern=${api.LOGIN_PATTERN}, script-path=${scriptUrl}, requires-body=1`), platform);
+  }
+  assert.ok(files.QuantumultX.includes(`${api.LOGIN_PATTERN} url script-response-body ${scriptUrl}`));
+  assert.match(files.Loon, /^response if .*getLoginHistoryByUtdid.* with requires_body=true/m);
   const targets = selectTargets(collectTargets(root), parseArgs(["--plugin", "quark"]));
   assert.ok(JSON.stringify(targets).includes("Scripts/quark/quark.js"));
 });
@@ -438,7 +448,7 @@ for (const platform of platforms) {
   test(`${platform} sends Quark requests without the client's cookie jar`, async () => {
     const output = await run(platform, webRequest("__uid=ua; __pus=a1"), { store: configStore(), http: cloud({ ucid: owner }) });
     const lookups = output.calls.filter(call => /quark\.cn\//.test(call.url));
-    assert.equal(lookups.length, 2);
+    assert.equal(lookups.length, 3);
     for (const call of lookups) {
       assert.equal(platform === "QuantumultX" ? call.options.opts["auto-cookie"] : call.options["auto-cookie"], false);
     }
@@ -619,3 +629,264 @@ for (const platform of platforms) {
     assert.match(response.body, /没有发送到夸克/);
   });
 }
+
+const vip = { member_type: "SUPER_VIP", total_capacity: 6 * 1024 ** 4, use_capacity: 1.5 * 1024 ** 3 };
+const webEntry = payload => cloudList(payload).find(item => item.type === "web");
+const appEntry = payload => cloudList(payload).find(item => item.type === "app");
+
+async function submit(platform, store, state, data) {
+  await run(platform, { method: "GET", url: pageUrl }, { store });
+  const body = form({ csrf: store["quark.cookiecloud.csrf"], ...data });
+  return run(platform, { method: "POST", url: pageUrl, body }, { store, http: cloud(state) });
+}
+
+const webId = store => Object.keys(accountsOf(store)).find(key => key.startsWith("web:"));
+
+for (const platform of platforms) {
+  test(`${platform} uploads the membership of a web account and lends it to the app entry`, async () => {
+    const store = configStore();
+    const state = { ucid: owner, member: vip };
+    const first = await run(platform, webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+    const query = first.calls.find(call => call.url.includes("/member"));
+    assert.equal(query.headers.Cookie, "__uid=ua; __pus=a1");
+    const app = await run(platform, signRequest("akps1"), { store, http: cloud(state) });
+    assert.equal(app.calls.some(call => call.url.includes("/member")), false);
+    for (const item of cloudList(decrypt(state.posted))) {
+      assert.deepEqual([item.member_type, item.total_capacity, item.used_capacity], ["SUPER_VIP", vip.total_capacity, vip.use_capacity]);
+    }
+    const page = await run(platform, { method: "GET", url: pageUrl }, { store });
+    assert.ok(JSON.stringify(page.result).includes("SUPER_VIP · 已用 1.5 GB / 6 TB"));
+  });
+
+  test(`${platform} keeps a remark through new logins and cloud copies until it is cleared`, async () => {
+    const store = configStore();
+    const state = { ucid: owner };
+    await run(platform, webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+    await run(platform, signRequest("akps1"), { store, http: cloud(state) });
+    await submit(platform, store, state, { action: "remark", account: webId(store), remark: " 13800000000<x> " });
+    let payload = decrypt(state.posted);
+    assert.equal(webEntry(payload).remark, "13800000000<x>");
+    assert.equal(appEntry(payload).remark, "13800000000<x>");
+    assert.ok(webEntry(payload).remark_at);
+    assert.equal(appEntry(payload).remark_at, webEntry(payload).remark_at);
+    const page = await run(platform, { method: "GET", url: pageUrl }, { store });
+    assert.ok(JSON.stringify(page.result).includes("13800000000&lt;x&gt;"));
+
+    const login = await run(platform, webRequest("__uid=ua; __pus=a2"), { store, http: cloud(state) });
+    assert.equal(webEntry(decrypt(state.posted)).remark, "13800000000<x>");
+    assert.ok(login.notes[0].includes("13800000000"));
+
+    await submit(platform, store, state, { action: "remark", account: webId(store), remark: "" });
+    payload = decrypt(state.posted);
+    assert.deepEqual(cloudList(payload).map(item => item.remark), ["", ""]);
+    assert.ok(webEntry(payload).remark_at);
+  });
+}
+
+test("a remark and membership from another device survive an upload from this one", async () => {
+  const state = { ucid: owner };
+  state.encrypted = encrypted({ local_storage_data: { "pan.quark.cn": { quark_accounts: JSON.stringify({ version: 1, accounts: [{
+    type: "web", account_id: "1001", cookie: "__uid=ua; __pus=a0", updated_at: "2026-01-01T00:00:00.000Z",
+    remark: "主号", remark_at: "2026-01-01T00:00:00.000Z", member_type: "VIP", total_capacity: 100, used_capacity: 10
+  }] }) } } });
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store: configStore(), http: cloud(state) });
+  const list = cloudList(decrypt(state.posted));
+  assert.deepEqual(list.map(item => [item.cookie, item.remark, item.member_type, item.total_capacity]), [["__uid=ua; __pus=a1", "主号", "VIP", 100]]);
+});
+
+test("an uploaded account without membership looks it up once more and uploads it", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  const http = cloud(state);
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http });
+  assert.equal(webEntry(decrypt(state.posted)).member_type, "");
+  elapse(store, 3600001);
+  const empty = await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http });
+  assert.deepEqual(empty.calls.map(call => new URL(call.url).pathname), ["/1/clouddrive/member"]);
+  state.member = vip;
+  elapse(store, 3600001);
+  const found = await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http });
+  assert.equal(uploads(found.calls).length, 1);
+  assert.equal(webEntry(decrypt(state.posted)).member_type, "SUPER_VIP");
+  elapse(store, 3600001);
+  assert.equal((await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http })).calls.length, 0);
+});
+
+test("a remark is saved locally without a configuration", async () => {
+  const store = {};
+  await run("Loon", webRequest(), { store });
+  const saved = await submit("Loon", store, {}, { action: "remark", account: webId(store), remark: "字".repeat(60) });
+  assert.match(saved.result.response.body, /已在本地保存备注/);
+  assert.equal(saved.calls.length, 0);
+  assert.equal(accountsOf(store)[webId(store)].remark, "字".repeat(40));
+});
+
+const loginItem = (account, extra = {}) => ({ loginType: "UC_SMS", title: account, account, nicknameMask: "麻***果", currentLogin: true, ...extra });
+const history = items => ({ status: 200, body: JSON.stringify({ success: true, data: { loginInfoList: items } }) });
+const historyRequest = kps => ({ method: "GET", url: `https://coral2.quark.cn/quark/v2/getLoginHistoryByUtdid?uc_param_str=x&kps=${kps}&data_from=ucapi`, headers: {} });
+const readHistory = (platform, store, state, kps, items) => run(platform, historyRequest(kps), { store, http: cloud(state), response: history(items) });
+const appList = payload => cloudList(payload).filter(item => item.type === "app");
+
+for (const platform of platforms) {
+  test(`${platform} uploads the current login of an app account and lends it to the web entry`, async () => {
+    const store = configStore();
+    const state = { ucid: owner };
+    await run(platform, webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+    await run(platform, signRequest("akps1"), { store, http: cloud(state) });
+    const others = loginItem("156****9554", { currentLogin: false, nicknameMask: "漂***子" });
+    const output = await readHistory(platform, store, state, "akps1", [others, loginItem("188****1111")]);
+    assert.deepEqual(output.result, {});
+    assert.equal(uploads(output.calls).length, 1);
+    for (const item of cloudList(decrypt(state.posted))) {
+      assert.deepEqual([item.login_account, item.phone, item.nickname_mask, item.login_type], ["188****1111", "188****1111", "麻***果", "UC_SMS"]);
+    }
+    assert.ok(!JSON.stringify(decrypt(state.posted)).includes("156****9554"));
+    assert.equal((await readHistory(platform, store, state, "akps1", [loginItem("188****1111")])).calls.length, 0);
+    const page = await run(platform, { method: "GET", url: pageUrl }, { store });
+    assert.ok(JSON.stringify(page.result).includes("188****1111"));
+  });
+
+  test(`${platform} attaches a login read before the sign-in parameters and merges by account`, async () => {
+    const store = configStore();
+    const state = {};
+    const first = await readHistory(platform, store, state, "akps1", [loginItem("188****1111")]);
+    assert.equal(first.calls.length, 0);
+    await run(platform, signRequest("akps1"), { store, http: cloud(state) });
+    assert.equal(appList(decrypt(state.posted))[0].phone, "188****1111");
+    await readHistory(platform, store, state, "akps2", [loginItem("188****1111")]);
+    await run(platform, signRequest("akps2"), { store, http: cloud(state) });
+    assert.deepEqual(appList(decrypt(state.posted)).map(item => item.cookie), ["kps=akps2; sign=s; vcode=1;"]);
+    assert.equal(Object.keys(accountsOf(store)).length, 1);
+  });
+}
+
+test("a login read after both sign-ins merges the two entries of one account", async () => {
+  const store = configStore();
+  const state = {};
+  await run("Loon", signRequest("akps1"), { store, http: cloud(state) });
+  await readHistory("Loon", store, state, "akps1", [loginItem("188****1111")]);
+  await run("Loon", signRequest("bkps1"), { store, http: cloud(state) });
+  assert.equal(appList(decrypt(state.posted)).length, 2);
+  await readHistory("Loon", store, state, "bkps1", [loginItem("188****1111")]);
+  assert.deepEqual(appList(decrypt(state.posted)).map(item => item.cookie), ["kps=bkps1; sign=s; vcode=1;"]);
+});
+
+test("accounts with different account ids stay apart even with the same masked login", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  for (const kps of ["akps1", "bkps1"]) {
+    await run("Loon", signRequest(kps), { store, http: cloud(state) });
+    await readHistory("Loon", store, state, kps, [loginItem("188****1111")]);
+  }
+  assert.deepEqual(appList(decrypt(state.posted)).map(item => item.account_id).sort(), ["1001", "1002"]);
+});
+
+test("a login history without a current login or kps changes nothing", async () => {
+  const store = configStore();
+  const state = {};
+  await run("Loon", signRequest("akps1"), { store, http: cloud(state) });
+  const before = store["quark.cookiecloud.accounts"];
+  for (const items of [[], [loginItem("188****1111", { currentLogin: false })], [loginItem("")]]) {
+    assert.equal((await readHistory("Loon", store, state, "akps1", items)).calls.length, 0);
+  }
+  const broken = await run("Loon", historyRequest("akps1"), { store, response: { status: 200, body: "<html>" } });
+  assert.deepEqual(broken.result, {});
+  assert.equal(store["quark.cookiecloud.accounts"], before);
+});
+
+test("deleting an app account known only by its login removes another device's copy", async () => {
+  const state = {};
+  const store = configStore();
+  await readHistory("Loon", store, state, "akps1", [loginItem("188****1111")]);
+  await run("Loon", signRequest("akps1"), { store, http: cloud(state) });
+  state.encrypted = encrypted({ local_storage_data: { "pan.quark.cn": { quark_accounts: JSON.stringify({ version: 1, accounts: [{
+    type: "app", cookie: "kps=akps0; sign=s; vcode=1;", login_account: "188****1111", updated_at: "2026-01-01T00:00:00.000Z"
+  }] }) } } });
+  const id = Object.keys(accountsOf(store))[0];
+  await submit("Loon", store, state, { action: "delete", account: id });
+  assert.equal(decrypt(state.posted).local_storage_data["pan.quark.cn"].quark_accounts, undefined);
+});
+
+test("app entries follow later capacity changes of the web account", async () => {
+  const store = configStore();
+  const state = { ucid: owner, member: { member_type: "VIP", total_capacity: 100, use_capacity: 10 } };
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+  await run("Loon", signRequest("akps1"), { store, http: cloud(state) });
+  state.member = { member_type: "VIP", total_capacity: 100, use_capacity: 90 };
+  elapse(store, 3600001);
+  await run("Loon", webRequest("__uid=ua; __pus=a1; __puus=new"), { store, http: cloud(state) });
+  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.used_capacity), [90, 90]);
+});
+
+test("a remark saved on the app row can be changed from the web row", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+  await run("Loon", signRequest("akps1"), { store, http: cloud(state) });
+  const appId = () => Object.keys(accountsOf(store)).find(key => key.startsWith("app:"));
+  await submit("Loon", store, state, { action: "remark", account: appId(), remark: "A" });
+  await submit("Loon", store, state, { action: "remark", account: webId(store), remark: "B" });
+  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.remark), ["B", "B"]);
+  await submit("Loon", store, state, { action: "remark", account: webId(store), remark: "" });
+  assert.deepEqual(cloudList(decrypt(state.posted)).map(item => item.remark), ["", ""]);
+});
+
+test("saving an unchanged remark box does not wipe a remark from another device", async () => {
+  const state = { ucid: owner };
+  const store = configStore();
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+  state.encrypted = encrypted({ local_storage_data: { "pan.quark.cn": { quark_accounts: JSON.stringify({ version: 1, accounts: [{
+    type: "web", account_id: "1001", cookie: "__uid=ua; __pus=a1", updated_at: "2026-01-01T00:00:00.000Z", remark: "主号", remark_at: "2026-01-01T00:00:00.000Z"
+  }] }) } } });
+  const saved = await submit("Loon", store, state, { action: "remark", account: webId(store), remark: "" });
+  assert.match(saved.result.response.body, /备注没有变化/);
+  assert.equal(saved.calls.length, 0);
+});
+
+const cloudWith = accounts => encrypted({ local_storage_data: { "pan.quark.cn": { quark_accounts: JSON.stringify({ version: 1, accounts }) } } });
+const cloudApp = (kps, extra) => ({ type: "app", cookie: `kps=${kps}; sign=s; vcode=1;`, login_account: "188****1111", updated_at: "2026-01-01T00:00:00.000Z", ...extra });
+
+test("deleting an account keeps another account id that shares its masked login", async () => {
+  const store = configStore();
+  const state = { ucid: owner };
+  await run("Loon", signRequest("akps1"), { store, http: cloud(state) });
+  await readHistory("Loon", store, state, "akps1", [loginItem("188****1111")]);
+  const local = appList(decrypt(state.posted));
+  state.encrypted = cloudWith([...local, cloudApp("bkps1", { account_id: "1002" })]);
+  await submit("Loon", store, state, { action: "delete", account: Object.keys(accountsOf(store))[0] });
+  assert.deepEqual(appList(decrypt(state.posted)).map(item => item.account_id), ["1002"]);
+});
+
+test("a login shared by two account ids does not absorb a credential without one", async () => {
+  const state = {};
+  const store = configStore();
+  state.encrypted = cloudWith([cloudApp("akps1", { account_id: "1001" }), cloudApp("bkps1", { account_id: "1002" })]);
+  await readHistory("Loon", store, state, "bkps2", [loginItem("188****1111")]);
+  await run("Loon", signRequest("bkps2"), { store, http: cloud(state) });
+  assert.deepEqual(appList(decrypt(state.posted)).map(item => item.cookie).sort(),
+    ["kps=akps1; sign=s; vcode=1;", "kps=bkps1; sign=s; vcode=1;", "kps=bkps2; sign=s; vcode=1;"]);
+});
+
+test("a remark from another device shows up here and can be cleared", async () => {
+  const state = { ucid: owner };
+  state.encrypted = cloudWith([{ type: "web", account_id: "1001", cookie: "__uid=ua; __pus=a0", updated_at: "2026-01-01T00:00:00.000Z", remark: "主号", remark_at: "2026-01-01T00:00:00.000Z" }]);
+  const store = configStore();
+  await run("Loon", webRequest("__uid=ua; __pus=a1"), { store, http: cloud(state) });
+  const page = await run("Loon", { method: "GET", url: pageUrl }, { store });
+  assert.ok(page.result.response.body.includes('value="主号"'));
+  await submit("Loon", store, state, { action: "remark", account: webId(store), remark: "" });
+  assert.equal(cloudList(decrypt(state.posted))[0].remark, "");
+});
+
+test("a login history sent with an earlier kps does not announce the upload again", async () => {
+  const store = configStore();
+  const state = {};
+  for (const kps of ["akps1", "akps2"]) {
+    await readHistory("Loon", store, state, kps, [loginItem("188****1111")]);
+    await run("Loon", signRequest(kps), { store, http: cloud(state) });
+  }
+  const argument = { always: true };
+  const old = await run("Loon", historyRequest("akps1"), { store, argument, http: cloud(state), response: history([loginItem("188****1111")]) });
+  assert.equal(uploads(old.calls).length, 1);
+  assert.equal(old.notes.length, 0);
+});
