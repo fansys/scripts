@@ -15,6 +15,7 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 | DEC-005 | active | 夸克插件同时提取网页 Cookie 与 App 的 `kps`/`sign`/`vcode` | 网页 Cookie 不能签到 |
 | DEC-006 | active | 夸克账号列表只写 `local_storage_data`，`.quark.cn` 只放真实 Cookie | 消费方整域拼接 Cookie 头时不混入 JSON |
 | DEC-007 | active | 夸克脚本仅把 HTTP 404 当作云端无数据，其余异常响应停止上传 | 官方服务端无文件时返回 404 |
+| DEC-008 | active | 夸克账号按根目录 `owner_ucid` 去重；两边都取不到时才按 `__uid`，否则按登录凭据 | `kps` 重新登录后变化，`__uid` 唯一性未确认 |
 
 ## 模块状态
 
@@ -25,7 +26,7 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 
 ## 当前工作
 
-completed：夸克插件已推送到 `main` 并刷新 jsDelivr 缓存（2026-12-31）。
+completed：夸克插件按账号 ID 去重及评审修复已推送（全部 220 项测试通过），待实机验证（2026-12-31）。
 
 ## 已知问题与限制
 
@@ -38,4 +39,4 @@ completed：夸克插件已推送到 `main` 并刷新 jsDelivr 缓存（2026-12-
 ## 最新交接摘要
 
 - 移除 Clash（47af76e）、新增阿里云盘插件（7ae3da4）已推送；下一步是四客户端实机验证。
-- 夸克插件已推送；下一步是实机验证。
+- 夸克插件（含账号 ID 去重）已推送；下一步是实机验证。
