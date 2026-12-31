@@ -16,6 +16,7 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 | DEC-006 | active | 夸克账号列表只写 `local_storage_data`，`.quark.cn` 只放真实 Cookie | 消费方整域拼接 Cookie 头时不混入 JSON |
 | DEC-007 | active | 夸克脚本仅把 HTTP 404 当作云端无数据，其余异常响应停止上传 | 官方服务端无文件时返回 404 |
 | DEC-008 | active | 夸克账号按根目录 `owner_ucid` 去重；两边都取不到时才按 `__uid`，否则按登录凭据 | `kps` 重新登录后变化，`__uid` 唯一性未确认 |
+| DEC-009 | active | 夸克插件“每次都上传”开关默认关闭；Loon 插件参数优先于配置页设置 | 验证时需要即时上传，常开会增加延迟并触发 CookieCloud 限流 |
 
 ## 模块状态
 
@@ -26,7 +27,7 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 
 ## 当前工作
 
-completed：夸克插件按账号 ID 去重及评审修复已推送（全部 220 项测试通过），待实机验证（2026-12-31）。
+completed：夸克插件账号 ID 去重与“每次都上传”开关已推送（全部 227 项测试通过），待实机验证（2026-12-31）。
 
 ## 已知问题与限制
 
