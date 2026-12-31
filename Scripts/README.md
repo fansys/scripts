@@ -27,3 +27,4 @@
 | 工具 | 说明 | 运行环境 |
 | --- | --- | --- |
 | [jsDelivr 缓存清理](./jsdelivr-purge/README.md) | 批量清理订阅、脚本及图标缓存，支持预览和按插件、路径筛选 | Node.js 18+ |
+| [Raw 分支生成](./raw-branch/README.md) | 由 `main` 的订阅生成 `raw` 分支 | Node.js 18+、Git |

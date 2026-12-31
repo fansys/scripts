@@ -15,6 +15,7 @@ node --test --test-name-pattern="CBC" Scripts/aliyunpan/tests/compatibility.test
 node Scripts/Rewrite_lhie1/build.cjs                                      # 重新生成 Rewrite_lhie1
 node Scripts/jsdelivr-purge/purge.cjs --dry-run                           # 预览 CDN 缓存清理
 node Scripts/jsdelivr-purge/purge.cjs --plugin <name>                     # 推送后刷新缓存
+node Scripts/raw-branch/build.cjs                                         # 本地生成 raw 分支（CI 在推送 main 后自动执行）
 ```
 
 ## 架构
@@ -28,6 +29,7 @@ node Scripts/jsdelivr-purge/purge.cjs --plugin <name>                     # 推�
 ## 约束
 
 - 脚本与订阅引用一律用 `@main`，禁止使用 commit ID。
+- `raw` 分支是生成物（订阅改用 GitHub raw 地址），禁止手动修改；改订阅只改 `main`。
 - 改动脚本或订阅时更新时间戳，格式 `yyyy-MM-dd HH:mm`（北京时间）：JS 顶部 `Last updated:`，Loon `#!date`，Surge/Shadowrocket/Quantumult X 写在 `#!desc` 或注释的“更新于”。
 - `Rewrite_lhie1` 的订阅与 `request-header.js` 是生成文件：改 `upstream.conf`、`request-header.js.in` 或 `build.cjs`（时间戳在 `UPDATED_AT`）后重新生成。
 - `quark.js` 中从常量表到 `decryptCookieCloud` 的加解密代码是 `aliyunpan.js` 的逐字副本，改一处必须同步另一处（测试会校验）。
