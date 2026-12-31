@@ -1,5 +1,9 @@
 # 修改历史
 
+## 2026-12-31 新增夸克网盘插件
+
+- 新增 `Scripts/quark` 及四平台订阅：提取网页 Cookie 与 App 签到参数上传 CookieCloud，支持多账号。
+
 ## 2026-12-30 阿里云盘插件修复
 
 - Quantumult X 配置页改用 `script-analyze-echo-response` 以读取 POST 正文。

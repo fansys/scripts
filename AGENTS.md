@@ -30,6 +30,7 @@ node Scripts/jsdelivr-purge/purge.cjs --plugin <name>                     # 推�
 - 脚本与订阅引用一律用 `@main`，禁止使用 commit ID。
 - 改动脚本或订阅时更新时间戳，格式 `yyyy-MM-dd HH:mm`（北京时间）：JS 顶部 `Last updated:`，Loon `#!date`，Surge/Shadowrocket/Quantumult X 写在 `#!desc` 或注释的“更新于”。
 - `Rewrite_lhie1` 的订阅与 `request-header.js` 是生成文件：改 `upstream.conf`、`request-header.js.in` 或 `build.cjs`（时间戳在 `UPDATED_AT`）后重新生成。
+- `quark.js` 中从常量表到 `decryptCookieCloud` 的加解密代码是 `aliyunpan.js` 的逐字副本，改一处必须同步另一处（测试会校验）。
 - `lingoDuo` 脚本正文与上游保持一致，仅顶部时间注释不同。
 - 根目录、`Scripts/`、插件目录、平台目录各有 `README.md`；增删插件或平台时一并更新。
 - `Scripts/hongguo` 与 `Scripts/Rewrite_lhie1` 带各自的 `LICENSE`，保留作者署名与来源链接。

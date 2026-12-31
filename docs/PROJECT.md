@@ -12,24 +12,30 @@ Quantumult X、Loon、Shadowrocket、Surge 的插件脚本与订阅仓库。命�
 | DEC-002 | active | 不提供 Clash 支持 | 用户要求 |
 | DEC-003 | active | 阿里云盘账号按 `user_id` 与云端合并；手动删除记 `removed`，上传成功后清除 | 多设备共用同一 CookieCloud 时不互相清空 |
 | DEC-004 | active | 阿里云盘配置页请求在脚本出错时返回错误页，不放行 | 表单含 CookieCloud 密码，不得发到阿里云盘 |
+| DEC-005 | active | 夸克插件同时提取网页 Cookie 与 App 的 `kps`/`sign`/`vcode` | 网页 Cookie 不能签到 |
+| DEC-006 | active | 夸克账号列表只写 `local_storage_data`，`.quark.cn` 只放真实 Cookie | 消费方整域拼接 Cookie 头时不混入 JSON |
+| DEC-007 | active | 夸克脚本仅把 HTTP 404 当作云端无数据，其余异常响应停止上传 | 官方服务端无文件时返回 404 |
 
 ## 模块状态
 
 | 模块 | 状态 | 说明 |
 | --- | --- | --- |
 | `Scripts/aliyunpan` | in_progress | 模拟测试通过，未做实机验证 |
+| `Scripts/quark` | in_progress | 模拟测试通过，未做实机验证 |
 
 ## 当前工作
 
-completed：阿里云盘插件已推送到 `main` 并刷新 jsDelivr 缓存（2026-12-30）。
+completed：夸克插件已推送到 `main` 并刷新 jsDelivr 缓存（2026-12-31）。
 
 ## 已知问题与限制
 
-- `parseCloud` 把 HTTP 200 且正文含 `error` 的响应当作空数据，可能整份覆盖云端；官方服务端是否返回此类响应待确认（源码下载失败）。
+- `parseCloud` 把 HTTP 200 且正文含 `error` 的响应当作空数据，可能整份覆盖云端；官方服务端不会返回此类响应（`api/app.js`：无文件 404、异常 500），仅非官方服务端或中间代理有风险。
 - 合并后的 CookieCloud 数据超过约 150 万字符时无法上传。
 - 无 `user_id` 的账号在多设备间无法区分。
-- `aliyunpan.js` 超过 800 行：客户端要求单文件。
+- `aliyunpan.js`、`quark.js` 超过 800 行：客户端要求单文件。
+- 夸克 App 是否证书固定、`__uid` 与 `kps` 是否稳定，均未实机确认。
 
 ## 最新交接摘要
 
 - 移除 Clash（47af76e）、新增阿里云盘插件（7ae3da4）已推送；下一步是四客户端实机验证。
+- 夸克插件已推送；下一步是实机验证。
